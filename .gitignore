@@ -1,0 +1,13 @@
+node_modules/
+.env
+uploads/
+output/
+temp/
+*.mp4
+*.pyc
+__pycache__/
+.DS_Store
+
+projects/*
+output/*
+temp/*
