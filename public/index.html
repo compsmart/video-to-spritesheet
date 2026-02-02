@@ -7,477 +7,1070 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>🎬 Sprite Animator</h1>
-      <p>Transform static images into animated sprites using KIE.ai Veo 3.1</p>
-    </header>
-
-    <main>
-      <!-- Mode Selection -->
-      <section id="mode-section" class="card">
-        <h2>1. Choose Mode</h2>
-        <div class="mode-toggle">
-          <label class="mode-option" data-mode="generate">
-            <input type="radio" name="mode" value="generate">
-            <span class="mode-icon">🎬</span>
-            <span class="mode-title">Generate Video</span>
-            <span class="mode-desc">Use AI to create animation from image</span>
-          </label>
-          <label class="mode-option active" data-mode="process">
-            <input type="radio" name="mode" value="process" checked>
-            <span class="mode-icon">📹</span>
-            <span class="mode-title">Process Existing Video</span>
-            <span class="mode-desc">Extract frames from your own video</span>
-          </label>
-        </div>
-        <!-- API Key Warning Banner -->
-        <div id="api-key-warning" class="api-key-warning hidden">
-          <span class="warning-icon">⚠️</span>
-          <span id="api-key-message">API key not configured</span>
-          <a href="https://kie.ai/" target="_blank" class="api-key-link">Get API Key →</a>
-        </div>
-      </section>
-
-      <!-- Upload Section (Generate Mode) -->
-      <section id="upload-section" class="card hidden">
-        <h2>2. Character Image (First Frame)</h2>
-        
-        <div id="drop-zone" class="drop-zone">
-          <svg class="upload-icon" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="17 8 12 3 7 8"></polyline>
-            <line x1="12" y1="3" x2="12" y2="15"></line>
-          </svg>
-          <p>Drag & drop your character image here</p>
-          <p class="subtitle">This will be the starting frame</p>
-          <input type="file" id="file-input" accept="image/png,image/jpeg,image/jpg" hidden>
-        </div>
-
-        <div id="preview-container" class="preview-container hidden">
-          <img id="preview-image" alt="Preview">
-          <button id="remove-image" class="btn-secondary">Remove</button>
-        </div>
-      </section>
-
-      <!-- Video Upload Section (Process Mode) -->
-      <section id="video-upload-section" class="card">
-        <h2>2. Upload Video</h2>
-        
-        <div id="video-drop-zone" class="drop-zone">
-          <svg class="upload-icon" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-            <polygon points="23 7 16 12 23 17 23 7"></polygon>
-            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
-          </svg>
-          <p>Drag & drop your video file here</p>
-          <p class="subtitle">MP4, WebM, MOV supported</p>
-          <input type="file" id="video-input" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" hidden>
-        </div>
-
-        <div id="video-preview-container" class="preview-container hidden">
-          <video id="video-preview" controls muted></video>
-          <p id="video-info" class="video-info"></p>
-          <button id="remove-video" class="btn-secondary">Remove</button>
-        </div>
-      </section>
-
-      <!-- Advanced Options Section -->
-      <section id="advanced-section" class="card">
-        <h2 id="settings-title">3. Processing Settings</h2>
-        
-        <!-- Animation Prompt -->
-        <div class="prompt-section">
-          <label for="prompt-input">Animation Prompt</label>
-          <textarea 
-            id="prompt-input" 
-            placeholder="Describe the animation... E.g., 'The character waves hello with their right arm'"
-            rows="3"
-          ></textarea>
-        </div>
-
-        <!-- Video Duration -->
-        <div class="option-group">
-          <label>⏱️ Video Duration</label>
-          <div class="duration-selector">
-            <label class="duration-option">
-              <input type="radio" name="duration" value="4">
-              <span>4 sec</span>
-              <small>~48 frames</small>
-            </label>
-            <label class="duration-option">
-              <input type="radio" name="duration" value="6">
-              <span>6 sec</span>
-              <small>~72 frames</small>
-            </label>
-            <label class="duration-option">
-              <input type="radio" name="duration" value="8" checked>
-              <span>8 sec</span>
-              <small>~96 frames</small>
-            </label>
-          </div>
-          <p class="option-desc">Longer videos = more frames in the sprite sheet</p>
-        </div>
-
-        <!-- Looping Option -->
-        <div class="option-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="looping-checkbox" checked>
-            <span>🔄 Create Looping Animation</span>
-          </label>
-          <p class="option-desc">Uses the same image as first and last frame for seamless loops</p>
-        </div>
-
-        <!-- Custom Last Frame -->
-        <div id="last-frame-section" class="option-group hidden">
-          <label>Custom Last Frame (Optional)</label>
-          <div id="last-frame-drop" class="drop-zone-small">
-            <p>Drop last frame image here</p>
-            <input type="file" id="last-frame-input" accept="image/png,image/jpeg,image/jpg" hidden>
-          </div>
-          <div id="last-frame-preview" class="small-preview hidden">
-            <img id="last-frame-img" alt="Last Frame">
-            <button class="btn-small remove-btn" data-target="last-frame">✕</button>
-          </div>
-        </div>
-
-        <!-- Reference Images -->
-        <div class="option-group">
-          <label>🎨 Reference Images (Optional)</label>
-          <p class="option-desc">Add up to 3 images for objects in your animation (e.g., a burger, ball, hat)</p>
-          
-          <div class="reference-images-container">
-            <div class="reference-slot" data-index="0">
-              <div class="drop-zone-small" id="ref-drop-0">
-                <p>+ Add Asset</p>
-                <input type="file" class="ref-input" data-index="0" accept="image/png,image/jpeg,image/jpg" hidden>
-              </div>
-              <div class="ref-preview hidden">
-                <img class="ref-img" alt="Reference">
-                <input type="text" class="ref-name" placeholder="Name (e.g., burger)">
-                <button class="btn-small remove-btn" data-target="ref-0">✕</button>
-              </div>
+  <!-- Top Navigation Bar -->
+  <nav class="top-nav">
+    <div class="nav-container">
+      <a href="#/" class="nav-brand">
+        <span class="brand-icon">🎬</span>
+        <span class="brand-text">Sprite Animator</span>
+      </a>
+      
+      <div class="nav-links">
+        <a href="#/process" class="nav-link" data-page="process">
+          <span class="nav-icon">📹</span>
+          Process Video
+        </a>
+        <a href="#/generate" class="nav-link" data-page="generate">
+          <span class="nav-icon">✨</span>
+          Generate Video
+        </a>
+        <a href="#/projects" class="nav-link" data-page="projects">
+          <span class="nav-icon">📁</span>
+          Projects
+        </a>
+      </div>
+      
+      <div class="nav-actions">
+        <div class="recent-projects-dropdown">
+          <button class="dropdown-toggle" id="recent-projects-toggle">
+            <span>Recent</span>
+            <span class="dropdown-arrow">▼</span>
+          </button>
+          <div class="dropdown-menu hidden" id="recent-projects-menu">
+            <div class="dropdown-header">Recent Projects</div>
+            <div id="recent-projects-list" class="dropdown-list">
+              <p class="dropdown-empty">No recent projects</p>
             </div>
+            <a href="#/projects" class="dropdown-footer">View All Projects →</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="app-container">
+    <!-- ==================== PROCESS VIDEO PAGE ==================== -->
+    <div id="page-process" class="page" data-page="process">
+      <div class="page-header">
+        <h1>Process Existing Video</h1>
+        <p>Extract frames from your video and create transparent sprite sheets</p>
+      </div>
+      
+      <!-- Wizard Stepper -->
+      <div class="wizard-stepper" data-total-steps="4">
+        <div class="step" data-step="1">
+          <div class="step-indicator">
+            <span class="step-number">1</span>
+            <span class="step-check">✓</span>
+          </div>
+          <span class="step-label">Upload Video</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step" data-step="2">
+          <div class="step-indicator">
+            <span class="step-number">2</span>
+            <span class="step-check">✓</span>
+          </div>
+          <span class="step-label">Review Frames</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step" data-step="3">
+          <div class="step-indicator">
+            <span class="step-number">3</span>
+            <span class="step-check">✓</span>
+          </div>
+          <span class="step-label">Frame Editor</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step" data-step="4">
+          <div class="step-indicator">
+            <span class="step-number">4</span>
+            <span class="step-check">✓</span>
+          </div>
+          <span class="step-label">Preview & Export</span>
+        </div>
+      </div>
+      
+      <!-- Step 1: Upload Video -->
+      <div class="wizard-step-content" data-step="1">
+        <div class="card">
+          <h2>Upload Your Video</h2>
+          <p class="step-description">Drag and drop a video file or click to browse. Supported formats: MP4, WebM, MOV.</p>
+          
+          <div id="video-drop-zone" class="drop-zone">
+            <svg class="upload-icon" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <polygon points="23 7 16 12 23 17 23 7"></polygon>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+            </svg>
+            <p>Drag & drop your video file here</p>
+            <p class="subtitle">or click to browse</p>
+            <input type="file" id="video-input" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" hidden>
+          </div>
+
+          <div id="video-preview-container" class="preview-container hidden">
+            <video id="video-preview" controls muted></video>
+            <p id="video-info" class="video-info"></p>
+            <button id="remove-video" class="btn-secondary">Remove Video</button>
+          </div>
+          
+          <div class="step-actions">
+            <div class="step-actions-right">
+              <button id="process-step1-next" class="btn-primary btn-next" disabled>
+                Extract Frames →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Step 2: Review Frames -->
+      <div class="wizard-step-content hidden" data-step="2">
+        <!-- Progress Section (shown during frame extraction) -->
+        <div id="progress-section" class="card">
+          <h2>Extracting Frames</h2>
+          
+          <div class="progress-container">
+            <div class="progress-bar">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+            <p id="progress-text">Initializing...</p>
+          </div>
+
+          <div id="status-messages" class="status-messages"></div>
+          
+          <div class="step-actions">
+            <button id="start-new-project-step2" class="btn-secondary start-new-btn hidden" title="Start a new project from scratch">
+              🎬 New Project
+            </button>
+            <div class="step-actions-right">
+              <button id="process-step2-back" class="btn-secondary btn-back">
+                ← Back
+              </button>
+              <button id="cancel-btn" class="btn-danger cancel-btn hidden">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Frame Review Section (after extraction, before BG removal) -->
+        <div id="frame-review-section" class="card hidden">
+          <h2>Review Extracted Frames</h2>
+          <p class="step-description">Review the extracted frames and configure background removal settings.</p>
+          
+          <div class="detected-color-section">
+            <h3>Detected Background Color</h3>
+            <div class="detected-color-row">
+              <div id="detected-color-display" class="color-swatch"></div>
+              <span id="detected-color-hex">#000000</span>
+              <span class="color-note">Auto-detected from video frames</span>
+            </div>
+          </div>
+          
+          <div class="frame-preview-section">
+            <h3>Frame Preview</h3>
+            <p id="total-frame-count">0 frames extracted</p>
+            <div id="frame-preview-grid" class="frame-preview-grid"></div>
+          </div>
+          
+          <div class="review-settings">
+            <h3>Background Removal Settings</h3>
             
-            <div class="reference-slot" data-index="1">
-              <div class="drop-zone-small" id="ref-drop-1">
-                <p>+ Add Asset</p>
-                <input type="file" class="ref-input" data-index="1" accept="image/png,image/jpeg,image/jpg" hidden>
-              </div>
-              <div class="ref-preview hidden">
-                <img class="ref-img" alt="Reference">
-                <input type="text" class="ref-name" placeholder="Name (e.g., ball)">
-                <button class="btn-small remove-btn" data-target="ref-1">✕</button>
-              </div>
-            </div>
-            
-            <div class="reference-slot" data-index="2">
-              <div class="drop-zone-small" id="ref-drop-2">
-                <p>+ Add Asset</p>
-                <input type="file" class="ref-input" data-index="2" accept="image/png,image/jpeg,image/jpg" hidden>
-              </div>
-              <div class="ref-preview hidden">
-                <img class="ref-img" alt="Reference">
-                <input type="text" class="ref-name" placeholder="Name (e.g., hat)">
-                <button class="btn-small remove-btn" data-target="ref-2">✕</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Background Removal Settings -->
-        <div class="option-group bg-removal-section">
-          <label>🎭 Background Removal</label>
-          <p class="option-desc">Choose how to remove the video background for transparent sprites</p>
-          
-          <div class="bg-method-toggle">
-            <label class="radio-label">
-              <input type="radio" name="bg-method" value="ai" checked>
-              <span>🤖 AI-Powered</span>
-              <small>Best for complex backgrounds</small>
-            </label>
-            <label class="radio-label">
-              <input type="radio" name="bg-method" value="color">
-              <span>🎨 Color Key</span>
-              <small>Best for solid color backgrounds</small>
-            </label>
-          </div>
-          
-          <div id="color-key-options" class="color-key-options hidden">
-            <div class="color-mode-toggle">
-              <label class="radio-label small">
-                <input type="radio" name="color-mode" value="flood" checked>
-                <span>Flood Fill</span>
-                <small>Edge-connected only (preserves interior)</small>
+            <div class="review-method-toggle">
+              <label class="radio-label">
+                <input type="radio" name="review-bg-method" value="ai">
+                <span>AI-Powered</span>
+                <small>Best for complex backgrounds</small>
               </label>
-              <label class="radio-label small">
-                <input type="radio" name="color-mode" value="replace">
-                <span>Replace All</span>
-                <small>All matching pixels (faster)</small>
-              </label>
-            </div>
-            <div class="color-picker-row">
-              <label for="bg-color-input">Background Color:</label>
-              <div class="color-picker-wrapper">
-                <input type="color" id="bg-color-input" value="#00FF00">
-                <input type="text" id="bg-color-hex" value="#00FF00" maxlength="7" pattern="^#[0-9A-Fa-f]{6}$">
-              </div>
-              <div class="color-presets">
-                <button class="color-preset" data-color="#00FF00" title="Green Screen" style="background:#00FF00"></button>
-                <button class="color-preset" data-color="#0000FF" title="Blue Screen" style="background:#0000FF"></button>
-                <button class="color-preset" data-color="#FFFFFF" title="White" style="background:#FFFFFF"></button>
-                <button class="color-preset" data-color="#000000" title="Black" style="background:#000000"></button>
-                <button class="color-preset" data-color="#FF00FF" title="Magenta" style="background:#FF00FF"></button>
-              </div>
-            </div>
-            <div class="tolerance-row">
-              <label for="bg-tolerance">Color Tolerance:</label>
-              <input type="range" id="bg-tolerance" min="5" max="100" value="30">
-              <span id="tolerance-value">30</span>
-            </div>
-            <p class="color-tip">💡 Tip: Click on the preview image to pick the background color</p>
-          </div>
-        </div>
-
-        <!-- Frame Cropping -->
-        <div class="option-group">
-          <label>📐 Frame Cropping</label>
-          <div class="crop-toggle">
-            <label class="checkbox-label">
-              <input type="checkbox" id="crop-to-square" checked>
-              <span>Crop frames to square</span>
-            </label>
-          </div>
-          <p class="option-desc">Removes letterboxing from 16:9 video. Disable to keep original aspect ratio.</p>
-        </div>
-
-        <!-- Output Name -->
-        <div class="option-group">
-          <label for="output-name">📁 Output Name</label>
-          <input type="text" id="output-name" placeholder="spritesheet" value="spritesheet">
-          <p class="option-desc">Name for the .png and .json files</p>
-        </div>
-
-        <button id="generate-btn" class="btn-primary" disabled>
-          🔄 Process Video
-        </button>
-      </section>
-
-      <!-- Progress Section -->
-      <section id="progress-section" class="card hidden">
-        <h2>3. Processing</h2>
-        
-        <div class="progress-container">
-          <div class="progress-bar">
-            <div id="progress-fill" class="progress-fill"></div>
-          </div>
-          <p id="progress-text">Initializing...</p>
-        </div>
-
-        <div id="status-messages" class="status-messages"></div>
-        
-        <button id="cancel-btn" class="btn-danger cancel-btn hidden">
-          ⏹️ Cancel Processing
-        </button>
-      </section>
-
-      <!-- Frame Review Section (Phase 1 complete) -->
-      <section id="frame-review-section" class="card hidden">
-        <h2>3. Review Extracted Frames</h2>
-        <p class="option-desc">The video has been generated and frames extracted. Review the detected background color before continuing.</p>
-        
-        <div class="detected-color-section">
-          <h3>🎨 Detected Background Color</h3>
-          <div class="detected-color-row">
-            <div id="detected-color-display" class="color-swatch"></div>
-            <span id="detected-color-hex">#000000</span>
-            <span class="color-note">Auto-detected from video frames</span>
-          </div>
-        </div>
-        
-        <div class="frame-preview-section">
-          <h3>📷 Frame Preview</h3>
-          <p id="total-frame-count">0 frames extracted</p>
-          <div id="frame-preview-grid" class="frame-preview-grid"></div>
-        </div>
-        
-        <div class="review-settings">
-          <h3>⚙️ Background Removal Settings</h3>
-          
-          <div class="review-method-toggle">
-            <label class="radio-label">
-              <input type="radio" name="review-bg-method" value="ai">
-              <span>🤖 AI-Powered</span>
-            </label>
-            <label class="radio-label">
-              <input type="radio" name="review-bg-method" value="color" checked>
-              <span>🎨 Color Key</span>
-            </label>
-          </div>
-          
-          <div class="review-color-options">
-            <div class="review-color-mode">
-              <label class="radio-label small">
-                <input type="radio" name="review-color-mode" value="flood" checked>
-                <span>Flood Fill</span>
-              </label>
-              <label class="radio-label small">
-                <input type="radio" name="review-color-mode" value="replace">
-                <span>Replace All</span>
+              <label class="radio-label">
+                <input type="radio" name="review-bg-method" value="color" checked>
+                <span>Color Key</span>
+                <small>Best for solid color backgrounds</small>
               </label>
             </div>
             
-            <div class="review-color-picker">
-              <label>Background Color:</label>
-              <input type="color" id="review-bg-color" value="#00FF00">
-              <input type="text" id="review-bg-hex" value="#00FF00" maxlength="7">
-            </div>
-            
-            <div class="review-tolerance">
-              <label>Tolerance:</label>
-              <input type="range" id="review-tolerance" min="5" max="100" value="30">
-              <span id="review-tolerance-value">30</span>
-            </div>
-          </div>
-          
-          <div class="review-output">
-            <label>Output Name:</label>
-            <input type="text" id="review-output-name" value="spritesheet" placeholder="spritesheet">
-          </div>
-        </div>
-        
-        <button id="continue-processing-btn" class="btn-primary">
-          ▶️ Continue Processing
-        </button>
-      </section>
-
-      <!-- Canvas Display Section -->
-      <section id="canvas-section" class="card hidden">
-        <h2>4. Animated Sprite</h2>
-        
-        <div id="canvas-container" class="canvas-container"></div>
-
-        <div class="controls">
-          <button id="play-pause-btn" class="btn-secondary">⏸️ Pause</button>
-          <label for="speed-slider">Speed:</label>
-          <input type="range" id="speed-slider" min="0.1" max="2" step="0.1" value="1">
-          <span id="speed-value">1.0x</span>
-        </div>
-
-        <div class="download-section">
-          <h3>Download Assets</h3>
-          <button id="download-video" class="btn-secondary">📹 Download Video</button>
-          <button id="download-spritesheet" class="btn-primary">🖼️ Download Sprite Sheet</button>
-          <button id="download-json" class="btn-secondary">📋 Download JSON</button>
-          
-          <!-- GIF Export with Options -->
-          <div class="gif-export-section">
-            <button id="toggle-gif-options" class="btn-secondary">🎞️ Export GIF ▼</button>
-            <div id="gif-options" class="gif-options hidden">
-              <div class="gif-presets">
-                <label>Preset:</label>
-                <button class="preset-btn" data-preset="small">Small</button>
-                <button class="preset-btn" data-preset="medium">Medium</button>
-                <button class="preset-btn active" data-preset="large">Large</button>
-              </div>
-              <div class="gif-setting">
-                <label for="gif-max-dimension">Max Dimension:</label>
-                <input type="number" id="gif-max-dimension" value="0" min="0" max="2048" step="64" placeholder="0 = original">
-                <span class="setting-hint">px (0 = original size)</span>
-              </div>
-              <div class="gif-setting">
-                <label for="gif-fps">Frame Rate:</label>
-                <input type="number" id="gif-fps" value="12" min="1" max="30">
-                <span class="setting-hint">fps</span>
-              </div>
-              <div class="gif-setting">
-                <label for="gif-colors">Colors:</label>
-                <select id="gif-colors">
-                  <option value="64">64 colors</option>
-                  <option value="128">128 colors</option>
-                  <option value="256" selected>256 colors</option>
-                </select>
-              </div>
-              <div class="gif-setting">
-                <label class="checkbox-label">
-                  <input type="checkbox" id="gif-lossy">
-                  Lossy compression (smaller file)
+            <div class="review-color-options">
+              <div class="review-color-mode">
+                <label class="radio-label small">
+                  <input type="radio" name="review-color-mode" value="flood" checked>
+                  <span>Flood Fill</span>
+                  <small>Edge-connected only (faster)</small>
+                </label>
+                <label class="radio-label small">
+                  <input type="radio" name="review-color-mode" value="replace">
+                  <span>Replace All</span>
+                  <small>All matching pixels</small>
                 </label>
               </div>
-              <div class="gif-actions">
-                <button id="export-gif-btn" class="btn-primary">🎞️ Generate GIF</button>
-                <span id="gif-size-estimate" class="size-estimate"></span>
+              
+              <div class="color-picker-row">
+                <label>Background Color:</label>
+                <div class="color-picker-wrapper">
+                  <input type="color" id="review-bg-color" value="#00FF00">
+                  <input type="text" id="review-bg-hex" value="#00FF00" maxlength="7">
+                </div>
+                <div class="color-presets">
+                  <button type="button" class="color-preset" data-color="#00FF00" title="Green Screen" style="background:#00FF00"></button>
+                  <button type="button" class="color-preset" data-color="#0000FF" title="Blue Screen" style="background:#0000FF"></button>
+                  <button type="button" class="color-preset" data-color="#FFFFFF" title="White" style="background:#FFFFFF"></button>
+                  <button type="button" class="color-preset" data-color="#000000" title="Black" style="background:#000000"></button>
+                  <button type="button" class="color-preset" data-color="#FF00FF" title="Magenta" style="background:#FF00FF"></button>
+                </div>
               </div>
+              
+              <div class="tolerance-row">
+                <label>Color Tolerance:</label>
+                <input type="range" id="review-tolerance" min="5" max="100" value="70">
+                <span id="review-tolerance-value">70</span>
+              </div>
+            </div>
+            
+            <div class="option-group">
+              <label class="checkbox-label">
+                <input type="checkbox" id="crop-to-square" checked>
+                <span>Crop frames to square</span>
+              </label>
+              <p class="option-desc">Removes letterboxing from 16:9 video</p>
+            </div>
+          </div>
+          
+          <div class="step-actions">
+            <button id="start-new-project-frame-review" class="btn-secondary start-new-btn hidden" title="Start a new project from scratch">
+              🎬 New Project
+            </button>
+            <div class="step-actions-right">
+              <button id="frame-review-back" class="btn-secondary btn-back">
+                ← Back
+              </button>
+              <button id="continue-processing-btn" class="btn-primary">
+                Remove Backgrounds →
+              </button>
             </div>
           </div>
         </div>
-      </section>
+      </div>
+      
+      <!-- Step 3: Frame Editor -->
+      <div class="wizard-step-content hidden" data-step="3">
+        <!-- Progress Section (shown during background removal) -->
+        <div id="bg-removal-progress" class="card">
+          <h2>
+            <span class="spinner-cog">⚙️</span>
+            Removing Backgrounds
+          </h2>
+          
+          <div class="progress-container">
+            <div class="progress-bar">
+              <div id="bg-progress-fill" class="progress-fill"></div>
+            </div>
+            <p id="bg-progress-text">
+              <span class="processing-dots">Processing frames</span>
+            </p>
+          </div>
 
-      <!-- Frame Editor Section -->
-      <section id="frame-editor-section" class="card hidden">
-        <h2>5. Frame Editor</h2>
-        <p class="option-desc">Click a frame to select it for reprocessing</p>
-        
-        <div class="frame-editor-controls">
-          <div class="frame-range">
-            <label>Frame Range:</label>
-            <input type="number" id="frame-start" min="1" value="1" class="frame-input">
-            <span>to</span>
-            <input type="number" id="frame-end" min="1" value="96" class="frame-input">
-            <button id="reprocess-range-btn" class="btn-secondary">🔄 Reprocess Range</button>
-          </div>
-          <div class="frame-actions">
-            <button id="deselect-all-btn" class="btn-secondary" disabled>✖ Deselect All</button>
-            <button id="restore-selected-btn" class="btn-secondary" disabled>↩️ Restore Selected</button>
-            <button id="reprocess-selected-btn" class="btn-secondary" disabled>🔄 Reprocess Selected</button>
-            <button id="regenerate-sprite-btn" class="btn-primary">🖼️ Regenerate Sprite Sheet</button>
-          </div>
-        </div>
-        
-        <!-- Auto-Crop Controls -->
-        <div class="crop-controls">
-          <div class="crop-status" id="crop-status">
-            <span class="crop-indicator" id="crop-indicator">○</span>
-            <span id="crop-status-text">Not cropped</span>
-          </div>
-          <button id="auto-crop-btn" class="btn-secondary">✂️ Auto-Crop</button>
-          <button id="undo-crop-btn" class="btn-secondary hidden">↩️ Undo Crop</button>
+          <div id="bg-status-messages" class="status-messages"></div>
         </div>
         
-        <div id="frame-grid" class="frame-grid"></div>
-      </section>
-
-      <!-- Project History Section -->
-      <section id="project-history-section" class="card">
-        <div class="section-header collapsible" id="projects-header">
-          <h2>📁 Recent Projects</h2>
-          <button id="refresh-projects-btn" class="btn-icon" title="Refresh projects">↻</button>
-          <span class="collapse-icon">▼</span>
-        </div>
-        <div id="projects-content" class="collapsible-content">
-          <div id="projects-list" class="projects-list">
-            <p class="loading-text">Loading projects...</p>
+        <!-- Frame Editor Section -->
+        <div id="frame-editor-section" class="card hidden">
+          <h2>Frame Editor</h2>
+          <p class="step-description">Review transparent frames. Click to select frames for reprocessing if needed.</p>
+          
+          <!-- Reprocessing Settings -->
+          <div class="reprocess-settings">
+            <h3>Reprocessing Settings</h3>
+            <div class="reprocess-options-grid">
+              <div class="reprocess-field">
+                <label class="reprocess-label">Background Color</label>
+                <div class="reprocess-color-input">
+                  <input type="color" id="reprocess-bg-color" value="#00FF00">
+                  <input type="text" id="reprocess-bg-hex" value="#00FF00" maxlength="7">
+                </div>
+              </div>
+              
+              <div class="reprocess-field">
+                <label class="reprocess-label">Tolerance</label>
+                <div class="reprocess-tolerance-input">
+                  <input type="range" id="reprocess-tolerance" min="5" max="100" value="70">
+                  <span id="reprocess-tolerance-value">70</span>
+                </div>
+              </div>
+              
+              <div class="reprocess-field">
+                <label class="reprocess-label">Auto-Crop</label>
+                <div class="crop-tools">
+                  <div class="crop-status" id="crop-status">
+                    <span class="crop-indicator" id="crop-indicator">○</span>
+                    <span id="crop-status-text">Not cropped</span>
+                  </div>
+                  <button id="auto-crop-btn" class="btn-secondary btn-sm">Auto-Crop</button>
+                  <button id="undo-crop-btn" class="btn-secondary btn-sm hidden">Undo Crop</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="frame-editor-controls">
+            <!-- Row 1: Frame Range and Selection buttons -->
+            <div class="frame-controls-row">
+              <div class="frame-range">
+                <label>Range:</label>
+                <input type="number" id="frame-start" min="1" value="1" class="frame-input">
+                <span>to</span>
+                <input type="number" id="frame-end" min="1" value="96" class="frame-input">
+                <button id="select-range-btn" class="btn-secondary">Select Range</button>
+                <button id="select-all-btn" class="btn-secondary">Select All</button>
+                <button id="deselect-all-btn" class="btn-secondary" disabled>Deselect All</button>
+                <button id="select-half-btn" class="btn-secondary">Select 1/2</button>
+              </div>
+              <div class="frame-tools">
+               
+              </div>
+            </div>
+            
+            <!-- Row 2: Frame Actions -->
+            <div class="frame-actions-row">
+              <button id="restore-selected-btn" class="btn-secondary" disabled>Restore Selected</button>
+              <button id="reprocess-selected-btn" class="btn-secondary" disabled>Reprocess Selected</button>
+              <button id="disable-selected-btn" class="btn-secondary" disabled>Disable Selected</button>
+              <button id="enable-selected-btn" class="btn-secondary" disabled>Enable Selected</button>
+            </div>
+          </div>
+          
+          <div id="frame-grid" class="frame-grid"></div>
+          
+          <div class="step-actions">
+            <button id="start-new-project-step3" class="btn-secondary start-new-btn hidden" title="Start a new project from scratch">
+              🎬 New Project
+            </button>
+            <div class="step-actions-right">
+              <button id="process-step3-back" class="btn-secondary btn-back">
+                ← Back
+              </button>
+              <button id="generate-spritesheet-btn" class="btn-primary">
+                Generate Sprite Sheet →
+              </button>
+            </div>
           </div>
         </div>
-      </section>
-    </main>
+      </div>
+      
+      <!-- Step 4: Preview & Export -->
+      <div class="wizard-step-content hidden" data-step="4">
+        <div id="canvas-section" class="card">
+          <h2>Animated Sprite Preview</h2>
+          
+          <div id="canvas-container" class="canvas-container"></div>
 
-    <!-- Delete Confirmation Modal -->
-    <div id="delete-modal" class="modal hidden">
-      <div class="modal-content">
-        <h3>🗑️ Delete Project?</h3>
-        <p id="delete-project-name"></p>
-        <p class="warning-text">This will permanently delete all frames, videos, and sprite sheets.</p>
-        <div class="modal-actions">
-          <button id="cancel-delete-btn" class="btn-secondary">Cancel</button>
-          <button id="confirm-delete-btn" class="btn-danger">Delete</button>
+          <div class="controls">
+            <button id="play-pause-btn" class="btn-secondary">Pause</button>
+            <label for="speed-slider">Speed:</label>
+            <input type="range" id="speed-slider" min="0.1" max="2" step="0.1" value="1">
+            <span id="speed-value">1.0x</span>
+          </div>
+
+          <div class="download-section">
+            <h3>Export Settings</h3>
+            
+            <div class="option-group">
+              <label for="output-name">Output Name</label>
+              <input type="text" id="output-name" placeholder="spritesheet" value="spritesheet">
+              <p class="option-desc">Name for the .png and .json files</p>
+            </div>
+            
+            <h3>Download Assets</h3>
+            <div class="download-buttons">
+              <button id="download-video" class="btn-secondary">Download Video</button>
+              <button id="download-json" class="btn-secondary">Download JSON</button>
+            </div>
+            
+            <div class="export-buttons-row">
+              <!-- GIF Export with Options -->
+              <div class="gif-export-section">
+                <button id="toggle-gif-options" class="btn-secondary">Export GIF ▼</button>
+                <div id="gif-options" class="gif-options hidden">
+                  <div class="gif-presets">
+                    <label>Preset:</label>
+                    <button type="button" class="preset-btn" data-preset="small">Small</button>
+                    <button type="button" class="preset-btn" data-preset="medium">Medium</button>
+                    <button type="button" class="preset-btn active" data-preset="large">Large</button>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gif-max-dimension">Max Dimension:</label>
+                    <input type="number" id="gif-max-dimension" value="0" min="0" max="2048" step="64" placeholder="0 = original">
+                    <span class="setting-hint">px (0 = original size)</span>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gif-fps">Frame Rate:</label>
+                    <input type="number" id="gif-fps" value="12" min="1" max="30">
+                    <span class="setting-hint">fps</span>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gif-colors">Colors:</label>
+                    <select id="gif-colors">
+                      <option value="64">64 colors</option>
+                      <option value="128">128 colors</option>
+                      <option value="256" selected>256 colors</option>
+                    </select>
+                  </div>
+                  <div class="gif-setting">
+                    <label class="checkbox-label">
+                      <input type="checkbox" id="gif-lossy">
+                      Lossy compression (smaller file)
+                    </label>
+                  </div>
+                  <div class="gif-actions">
+                    <button id="export-gif-btn" class="btn-primary">Generate GIF</button>
+                    <span id="gif-size-estimate" class="size-estimate"></span>
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Spritesheet Export with Options -->
+              <div class="spritesheet-export-section">
+                <button id="toggle-spritesheet-options" class="btn-primary">Export Sprite Sheet ▼</button>
+                <div id="spritesheet-options" class="gif-options hidden">
+                  <div class="gif-presets">
+                    <label>Preset:</label>
+                    <button type="button" class="preset-btn spritesheet-preset" data-preset="small">Small</button>
+                    <button type="button" class="preset-btn spritesheet-preset" data-preset="medium">Medium</button>
+                    <button type="button" class="preset-btn spritesheet-preset active" data-preset="full">Full</button>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="spritesheet-max-dimension">Max Dimension:</label>
+                    <input type="number" id="spritesheet-max-dimension" value="0" min="0" max="4096" step="64" placeholder="0 = original">
+                    <span class="setting-hint">px (0 = original size)</span>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="spritesheet-format">Format:</label>
+                    <select id="spritesheet-format">
+                      <option value="png" selected>PNG (lossless)</option>
+                      <option value="webp">WebP (smaller)</option>
+                    </select>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="spritesheet-quality">Quality:</label>
+                    <input type="range" id="spritesheet-quality" min="60" max="100" value="100">
+                    <span id="spritesheet-quality-value">100</span>
+                  </div>
+                  <div class="gif-actions">
+                    <button id="export-spritesheet-btn" class="btn-primary">Download Sprite Sheet</button>
+                    <span id="spritesheet-size-estimate" class="size-estimate"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="step-actions">
+            <button id="start-new-project-step4" class="btn-secondary start-new-btn hidden" title="Start a new project from scratch">
+              🎬 New Project
+            </button>
+            <div class="step-actions-right">
+              <button id="process-step4-back" class="btn-secondary btn-back">
+                ← Back to Frame Editor
+              </button>
+              <button id="process-new-video" class="btn-secondary">
+                Process Another Video
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <footer>
-      <p>Powered by KIE.ai Veo 3.1 API • Built with PixiJS</p>
-    </footer>
+    <!-- ==================== GENERATE VIDEO PAGE ==================== -->
+    <div id="page-generate" class="page hidden" data-page="generate">
+      <div class="page-header">
+        <h1>Generate AI Video</h1>
+        <p>Create animated sprites from a static image using AI</p>
+      </div>
+      
+      <!-- API Key Warning Banner -->
+      <div id="api-key-warning" class="api-key-warning hidden">
+        <span class="warning-icon">⚠️</span>
+        <span id="api-key-message">API key not configured</span>
+        <a href="https://kie.ai/" target="_blank" class="api-key-link">Get API Key →</a>
+      </div>
+      
+      <!-- Wizard Stepper -->
+      <div class="wizard-stepper" data-total-steps="4">
+        <div class="step" data-step="1">
+          <div class="step-indicator">
+            <span class="step-number">1</span>
+            <span class="step-check">✓</span>
+          </div>
+          <span class="step-label">Upload Image</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step" data-step="2">
+          <div class="step-indicator">
+            <span class="step-number">2</span>
+            <span class="step-check">✓</span>
+          </div>
+          <span class="step-label">Animation Settings</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step" data-step="3">
+          <div class="step-indicator">
+            <span class="step-number">3</span>
+            <span class="step-check">✓</span>
+          </div>
+          <span class="step-label">Background Removal</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step" data-step="4">
+          <div class="step-indicator">
+            <span class="step-number">4</span>
+            <span class="step-check">✓</span>
+          </div>
+          <span class="step-label">Preview & Export</span>
+        </div>
+      </div>
+      
+      <!-- Step 1: Upload Image -->
+      <div class="wizard-step-content" data-step="1">
+        <div class="card">
+          <h2>Upload Character Image</h2>
+          <p class="step-description">This will be the first frame of your animation. Use a character on a solid background for best results.</p>
+          
+          <div id="drop-zone" class="drop-zone">
+            <svg class="upload-icon" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <p>Drag & drop your character image here</p>
+            <p class="subtitle">PNG or JPEG, ideally with solid background</p>
+            <input type="file" id="file-input" accept="image/png,image/jpeg,image/jpg" hidden>
+          </div>
+
+          <div id="preview-container" class="preview-container hidden">
+            <img id="preview-image" alt="Preview">
+            <button id="remove-image" class="btn-secondary">Remove Image</button>
+          </div>
+          
+          <div class="step-actions">
+            <button id="generate-step1-next" class="btn-primary btn-next" disabled>
+              Next: Animation Settings →
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Step 2: Animation Settings -->
+      <div class="wizard-step-content hidden" data-step="2">
+        <div class="card">
+          <h2>Animation Settings</h2>
+          <p class="step-description">Configure how the AI will animate your character.</p>
+          
+          <!-- Animation Prompt -->
+          <div class="option-group">
+            <label for="prompt-input">🎭 Animation Prompt</label>
+            <textarea 
+              id="prompt-input" 
+              placeholder="Describe the animation... E.g., 'The character waves hello with their right arm'"
+              rows="3"
+            ></textarea>
+            <p class="option-desc">Describe what animation you want the character to perform</p>
+          </div>
+
+          <!-- Video Duration -->
+          <div class="option-group">
+            <label>⏱️ Video Duration</label>
+            <div class="duration-selector">
+              <label class="duration-option">
+                <input type="radio" name="duration" value="4">
+                <span>4 sec</span>
+                <small>~48 frames</small>
+              </label>
+              <label class="duration-option">
+                <input type="radio" name="duration" value="6">
+                <span>6 sec</span>
+                <small>~72 frames</small>
+              </label>
+              <label class="duration-option">
+                <input type="radio" name="duration" value="8" checked>
+                <span>8 sec</span>
+                <small>~96 frames</small>
+              </label>
+            </div>
+            <p class="option-desc">Longer videos = more frames in the sprite sheet</p>
+          </div>
+
+          <!-- Looping Option -->
+          <div class="option-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="looping-checkbox" checked>
+              <span>🔄 Create Looping Animation</span>
+            </label>
+            <p class="option-desc">Uses the same image as first and last frame for seamless loops</p>
+          </div>
+
+          <!-- Custom Last Frame -->
+          <div id="last-frame-section" class="option-group hidden">
+            <label>Custom Last Frame (Optional)</label>
+            <div id="last-frame-drop" class="drop-zone-small">
+              <p>Drop last frame image here</p>
+              <input type="file" id="last-frame-input" accept="image/png,image/jpeg,image/jpg" hidden>
+            </div>
+            <div id="last-frame-preview" class="small-preview hidden">
+              <img id="last-frame-img" alt="Last Frame">
+              <button class="btn-small remove-btn" data-target="last-frame">✕</button>
+            </div>
+          </div>
+
+          <!-- Reference Images -->
+          <div class="option-group">
+            <label>🎨 Reference Images (Optional)</label>
+            <p class="option-desc">Add up to 3 images for objects in your animation (e.g., a burger, ball, hat)</p>
+            
+            <div class="reference-images-container">
+              <div class="reference-slot" data-index="0">
+                <div class="drop-zone-small" id="ref-drop-0">
+                  <p>+ Add Asset</p>
+                  <input type="file" class="ref-input" data-index="0" accept="image/png,image/jpeg,image/jpg" hidden>
+                </div>
+                <div class="ref-preview hidden">
+                  <img class="ref-img" alt="Reference">
+                  <input type="text" class="ref-name" placeholder="Name (e.g., burger)">
+                  <button class="btn-small remove-btn" data-target="ref-0">✕</button>
+                </div>
+              </div>
+              
+              <div class="reference-slot" data-index="1">
+                <div class="drop-zone-small" id="ref-drop-1">
+                  <p>+ Add Asset</p>
+                  <input type="file" class="ref-input" data-index="1" accept="image/png,image/jpeg,image/jpg" hidden>
+                </div>
+                <div class="ref-preview hidden">
+                  <img class="ref-img" alt="Reference">
+                  <input type="text" class="ref-name" placeholder="Name (e.g., ball)">
+                  <button class="btn-small remove-btn" data-target="ref-1">✕</button>
+                </div>
+              </div>
+              
+              <div class="reference-slot" data-index="2">
+                <div class="drop-zone-small" id="ref-drop-2">
+                  <p>+ Add Asset</p>
+                  <input type="file" class="ref-input" data-index="2" accept="image/png,image/jpeg,image/jpg" hidden>
+                </div>
+                <div class="ref-preview hidden">
+                  <img class="ref-img" alt="Reference">
+                  <input type="text" class="ref-name" placeholder="Name (e.g., hat)">
+                  <button class="btn-small remove-btn" data-target="ref-2">✕</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="step-actions">
+            <button id="generate-step2-back" class="btn-secondary btn-back">
+              ← Back
+            </button>
+            <button id="generate-step2-next" class="btn-primary btn-next">
+              Next: Background Settings →
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Step 3: Background Removal -->
+      <div class="wizard-step-content hidden" data-step="3">
+        <div class="card">
+          <h2>Background Removal Settings</h2>
+          <p class="step-description">Configure how the background will be removed after video generation.</p>
+          
+          <div class="option-group bg-removal-section">
+            <label>🎭 Removal Method</label>
+            <div class="bg-method-toggle">
+              <label class="radio-label">
+                <input type="radio" name="gen-bg-method" value="ai" checked>
+                <span>🤖 AI-Powered</span>
+                <small>Best for complex backgrounds</small>
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="gen-bg-method" value="color">
+                <span>🎨 Color Key</span>
+                <small>Best for solid color backgrounds</small>
+              </label>
+            </div>
+            
+            <div id="gen-color-key-options" class="color-key-options hidden">
+              <div class="color-mode-toggle">
+                <label class="radio-label small">
+                  <input type="radio" name="gen-color-mode" value="flood" checked>
+                  <span>Flood Fill</span>
+                  <small>Edge-connected only</small>
+                </label>
+                <label class="radio-label small">
+                  <input type="radio" name="gen-color-mode" value="replace">
+                  <span>Replace All</span>
+                  <small>All matching pixels</small>
+                </label>
+              </div>
+              <div class="color-picker-row">
+                <label for="gen-bg-color-input">Background Color:</label>
+                <div class="color-picker-wrapper">
+                  <input type="color" id="gen-bg-color-input" value="#00FF00">
+                  <input type="text" id="gen-bg-color-hex" value="#00FF00" maxlength="7">
+                </div>
+                <div class="color-presets">
+                  <button type="button" class="color-preset gen-preset" data-color="#00FF00" title="Green Screen" style="background:#00FF00"></button>
+                  <button type="button" class="color-preset gen-preset" data-color="#0000FF" title="Blue Screen" style="background:#0000FF"></button>
+                  <button type="button" class="color-preset gen-preset" data-color="#FFFFFF" title="White" style="background:#FFFFFF"></button>
+                  <button type="button" class="color-preset gen-preset" data-color="#000000" title="Black" style="background:#000000"></button>
+                  <button type="button" class="color-preset gen-preset" data-color="#FF00FF" title="Magenta" style="background:#FF00FF"></button>
+                </div>
+              </div>
+              <div class="tolerance-row">
+                <label for="gen-bg-tolerance">Color Tolerance:</label>
+                <input type="range" id="gen-bg-tolerance" min="5" max="100" value="70">
+                <span id="gen-tolerance-value">70</span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="option-group">
+            <label>📐 Frame Cropping</label>
+            <div class="crop-toggle">
+              <label class="checkbox-label">
+                <input type="checkbox" id="gen-crop-to-square" checked>
+                <span>Crop frames to square</span>
+              </label>
+            </div>
+            <p class="option-desc">Removes letterboxing from 16:9 video.</p>
+          </div>
+
+          <div class="option-group">
+            <label for="gen-output-name">📁 Output Name</label>
+            <input type="text" id="gen-output-name" placeholder="spritesheet" value="spritesheet">
+            <p class="option-desc">Name for the .png and .json files</p>
+          </div>
+          
+          <div class="step-actions">
+            <button id="generate-step3-back" class="btn-secondary btn-back">
+              ← Back
+            </button>
+            <button id="generate-step3-next" class="btn-primary btn-next">
+              🎬 Start Generation →
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Step 4: Preview & Export (reuses same sections as process mode) -->
+      <div class="wizard-step-content hidden" data-step="4">
+        <!-- Progress Section -->
+        <div id="gen-progress-section" class="card">
+          <h2>Generating Animation</h2>
+          
+          <div class="progress-container">
+            <div class="progress-bar">
+              <div id="gen-progress-fill" class="progress-fill"></div>
+            </div>
+            <p id="gen-progress-text">Initializing...</p>
+          </div>
+
+          <div id="gen-status-messages" class="status-messages"></div>
+          
+          <button id="gen-cancel-btn" class="btn-danger cancel-btn hidden">
+            ⏹️ Cancel Generation
+          </button>
+        </div>
+        
+        <!-- Frame Review Section -->
+        <div id="gen-frame-review-section" class="card hidden">
+          <h2>Review Generated Frames</h2>
+          <p class="step-description">AI video generated! Review and adjust background removal settings.</p>
+          
+          <div class="detected-color-section">
+            <h3>🎨 Detected Background Color</h3>
+            <div class="detected-color-row">
+              <div id="gen-detected-color-display" class="color-swatch"></div>
+              <span id="gen-detected-color-hex">#000000</span>
+              <span class="color-note">Auto-detected from video frames</span>
+            </div>
+          </div>
+          
+          <div class="frame-preview-section">
+            <h3>📷 Frame Preview</h3>
+            <p id="gen-total-frame-count">0 frames extracted</p>
+            <div id="gen-frame-preview-grid" class="frame-preview-grid"></div>
+          </div>
+          
+          <div class="review-settings">
+            <h3>⚙️ Adjust Background Removal</h3>
+            
+            <div class="review-method-toggle">
+              <label class="radio-label">
+                <input type="radio" name="gen-review-bg-method" value="ai">
+                <span>🤖 AI-Powered</span>
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="gen-review-bg-method" value="color" checked>
+                <span>🎨 Color Key</span>
+              </label>
+            </div>
+            
+            <div class="review-color-options">
+              <div class="review-color-mode">
+                <label class="radio-label small">
+                  <input type="radio" name="gen-review-color-mode" value="flood" checked>
+                  <span>Flood Fill</span>
+                </label>
+                <label class="radio-label small">
+                  <input type="radio" name="gen-review-color-mode" value="replace">
+                  <span>Replace All</span>
+                </label>
+              </div>
+              
+              <div class="review-color-picker">
+                <label>Background Color:</label>
+                <input type="color" id="gen-review-bg-color" value="#00FF00">
+                <input type="text" id="gen-review-bg-hex" value="#00FF00" maxlength="7">
+              </div>
+              
+              <div class="review-tolerance">
+                <label>Tolerance:</label>
+                <input type="range" id="gen-review-tolerance" min="5" max="100" value="70">
+                <span id="gen-review-tolerance-value">70</span>
+              </div>
+            </div>
+            
+            <div class="review-output">
+              <label>Output Name:</label>
+              <input type="text" id="gen-review-output-name" value="spritesheet" placeholder="spritesheet">
+            </div>
+          </div>
+          
+          <div class="step-actions">
+            <button id="gen-continue-processing-btn" class="btn-primary">
+              ▶️ Continue Processing
+            </button>
+          </div>
+        </div>
+        
+        <!-- Canvas/Preview Section -->
+        <div id="gen-canvas-section" class="card hidden">
+          <h2>Animated Sprite Preview</h2>
+          
+          <div id="gen-canvas-container" class="canvas-container"></div>
+
+          <div class="controls">
+            <button id="gen-play-pause-btn" class="btn-secondary">⏸️ Pause</button>
+            <label for="gen-speed-slider">Speed:</label>
+            <input type="range" id="gen-speed-slider" min="0.1" max="2" step="0.1" value="1">
+            <span id="gen-speed-value">1.0x</span>
+          </div>
+
+          <div class="download-section">
+            <h3>Download Assets</h3>
+            <div class="download-buttons">
+              <button id="gen-download-video" class="btn-secondary">📹 Download Video</button>
+              <button id="gen-download-json" class="btn-secondary">📋 Download JSON</button>
+            </div>
+            
+            <div class="export-buttons-row">
+              <div class="gif-export-section">
+                <button id="gen-toggle-gif-options" class="btn-secondary">🎞️ Export GIF ▼</button>
+                <div id="gen-gif-options" class="gif-options hidden">
+                  <div class="gif-presets">
+                    <label>Preset:</label>
+                    <button type="button" class="preset-btn gen-gif-preset" data-preset="small">Small</button>
+                    <button type="button" class="preset-btn gen-gif-preset" data-preset="medium">Medium</button>
+                    <button type="button" class="preset-btn gen-gif-preset active" data-preset="large">Large</button>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gen-gif-max-dimension">Max Dimension:</label>
+                    <input type="number" id="gen-gif-max-dimension" value="0" min="0" max="2048" step="64">
+                    <span class="setting-hint">px (0 = original)</span>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gen-gif-fps">Frame Rate:</label>
+                    <input type="number" id="gen-gif-fps" value="12" min="1" max="30">
+                    <span class="setting-hint">fps</span>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gen-gif-colors">Colors:</label>
+                    <select id="gen-gif-colors">
+                      <option value="64">64 colors</option>
+                      <option value="128">128 colors</option>
+                      <option value="256" selected>256 colors</option>
+                    </select>
+                  </div>
+                  <div class="gif-setting">
+                    <label class="checkbox-label">
+                      <input type="checkbox" id="gen-gif-lossy">
+                      Lossy compression
+                    </label>
+                  </div>
+                  <div class="gif-actions">
+                    <button id="gen-export-gif-btn" class="btn-primary">🎞️ Generate GIF</button>
+                    <span id="gen-gif-size-estimate" class="size-estimate"></span>
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Spritesheet Export with Options -->
+              <div class="spritesheet-export-section">
+                <button id="gen-toggle-spritesheet-options" class="btn-primary">🖼️ Export Sprite Sheet ▼</button>
+                <div id="gen-spritesheet-options" class="gif-options hidden">
+                  <div class="gif-presets">
+                    <label>Preset:</label>
+                    <button type="button" class="preset-btn gen-spritesheet-preset" data-preset="small">Small</button>
+                    <button type="button" class="preset-btn gen-spritesheet-preset" data-preset="medium">Medium</button>
+                    <button type="button" class="preset-btn gen-spritesheet-preset active" data-preset="full">Full</button>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gen-spritesheet-max-dimension">Max Dimension:</label>
+                    <input type="number" id="gen-spritesheet-max-dimension" value="0" min="0" max="4096" step="64" placeholder="0 = original">
+                    <span class="setting-hint">px (0 = original size)</span>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gen-spritesheet-format">Format:</label>
+                    <select id="gen-spritesheet-format">
+                      <option value="png" selected>PNG (lossless)</option>
+                      <option value="webp">WebP (smaller)</option>
+                    </select>
+                  </div>
+                  <div class="gif-setting">
+                    <label for="gen-spritesheet-quality">Quality:</label>
+                    <input type="range" id="gen-spritesheet-quality" min="60" max="100" value="100">
+                    <span id="gen-spritesheet-quality-value">100</span>
+                  </div>
+                  <div class="gif-actions">
+                    <button id="gen-export-spritesheet-btn" class="btn-primary">🖼️ Download Sprite Sheet</button>
+                    <span id="gen-spritesheet-size-estimate" class="size-estimate"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Frame Editor -->
+        <div id="gen-frame-editor-section" class="card hidden">
+          <h2>Frame Editor</h2>
+          <p class="step-description">Click frames to select them for reprocessing</p>
+          
+          <div class="frame-editor-controls">
+            <div class="frame-range">
+              <label>Frame Range:</label>
+              <input type="number" id="gen-frame-start" min="1" value="1" class="frame-input">
+              <span>to</span>
+              <input type="number" id="gen-frame-end" min="1" value="96" class="frame-input">
+              <button id="gen-reprocess-range-btn" class="btn-secondary">🔄 Reprocess Range</button>
+            </div>
+            <div class="frame-actions">
+              <button id="gen-deselect-all-btn" class="btn-secondary" disabled>✖ Deselect All</button>
+              <button id="gen-restore-selected-btn" class="btn-secondary" disabled>↩️ Restore Selected</button>
+              <button id="gen-reprocess-selected-btn" class="btn-secondary" disabled>🔄 Reprocess Selected</button>
+              <button id="gen-regenerate-sprite-btn" class="btn-primary">🖼️ Regenerate Sprite Sheet</button>
+            </div>
+          </div>
+          
+          <div class="crop-controls">
+            <div class="crop-status" id="gen-crop-status">
+              <span class="crop-indicator" id="gen-crop-indicator">○</span>
+              <span id="gen-crop-status-text">Not cropped</span>
+            </div>
+            <button id="gen-auto-crop-btn" class="btn-secondary">✂️ Auto-Crop</button>
+            <button id="gen-undo-crop-btn" class="btn-secondary hidden">↩️ Undo Crop</button>
+          </div>
+          
+          <div id="gen-frame-grid" class="frame-grid"></div>
+        </div>
+        
+        <div class="step-actions" id="gen-step4-final-actions" style="display: none;">
+          <button id="generate-new-animation" class="btn-secondary">
+            ← Create Another Animation
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== PROJECTS PAGE ==================== -->
+    <div id="page-projects" class="page hidden" data-page="projects">
+      <div class="page-header">
+        <h1>Your Projects</h1>
+        <p>View and manage all your sprite animation projects</p>
+      </div>
+      
+      <div class="projects-toolbar">
+        <div class="projects-filters">
+          <select id="projects-status-filter">
+            <option value="all">All Status</option>
+            <option value="completed">Completed</option>
+            <option value="processing">Processing</option>
+            <option value="frames_ready">Ready for Review</option>
+            <option value="error">Error</option>
+          </select>
+          <select id="projects-sort">
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="name">Name A-Z</option>
+          </select>
+        </div>
+        <button id="refresh-projects-btn" class="btn-secondary">
+          ↻ Refresh
+        </button>
+      </div>
+      
+      <div id="projects-grid" class="projects-grid">
+        <p class="loading-text">Loading projects...</p>
+      </div>
+    </div>
+
+    <!-- ==================== HOME/LANDING PAGE ==================== -->
+    <div id="page-home" class="page hidden" data-page="home">
+      <div class="home-hero">
+        <h1>🎬 Sprite Animator</h1>
+        <p class="hero-subtitle">Transform videos into transparent sprite sheets for games and apps</p>
+        
+        <div class="home-options">
+          <a href="#/process" class="home-card">
+            <span class="home-card-icon">📹</span>
+            <h2>Process Video</h2>
+            <p>Extract frames from your existing video and create transparent sprite sheets</p>
+            <span class="home-card-action">Get Started →</span>
+          </a>
+          
+          <a href="#/generate" class="home-card">
+            <span class="home-card-icon">✨</span>
+            <h2>Generate with AI</h2>
+            <p>Create animated sprites from a static image using AI video generation</p>
+            <span class="home-card-action">Get Started →</span>
+          </a>
+        </div>
+        
+        <div class="home-recent">
+          <h3>Recent Projects</h3>
+          <div id="home-recent-list" class="home-recent-list">
+            <p class="loading-text">Loading...</p>
+          </div>
+          <a href="#/projects" class="view-all-link">View All Projects →</a>
+        </div>
+      </div>
+    </div>
   </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="delete-modal" class="modal hidden">
+    <div class="modal-content">
+      <h3>🗑️ Delete Project?</h3>
+      <p id="delete-project-name"></p>
+      <p class="warning-text">This will permanently delete all frames, videos, and sprite sheets.</p>
+      <div class="modal-actions">
+        <button id="cancel-delete-btn" class="btn-secondary">Cancel</button>
+        <button id="confirm-delete-btn" class="btn-danger">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>Created by Brad Foster - bradfoster.co.uk</p>
+  </footer>
 
   <script src="https://pixijs.download/release/pixi.min.js"></script>
   <script src="animator.js" type="module"></script>

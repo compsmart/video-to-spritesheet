@@ -110,14 +110,14 @@ export async function extractFrames(videoPath, outputDir, fps = 12) {
  * @param {object} options - Optional settings
  * @param {string} options.method - 'ai' (rembg) or 'color' (flood fill or replace)
  * @param {string} options.bgColor - Hex color for color-based removal (e.g., '#00FF00')
- * @param {number} options.tolerance - Color tolerance 0-255 (default: 30)
+ * @param {number} options.tolerance - Color tolerance 0-255 (default: 70)
  * @param {string} options.colorMode - 'flood' (edge-connected) or 'replace' (all matching)
  */
 export async function removeBackgrounds(framesDir, outputDir, options = {}) {
   try {
     const method = options.method || 'ai';
     const bgColor = options.bgColor || '#00FF00';
-    const tolerance = options.tolerance || 30;
+    const tolerance = options.tolerance || 70;
     const colorMode = options.colorMode || 'flood';
     const edgeCleanup = options.edgeCleanup !== undefined ? options.edgeCleanup : 2;
     const feather = options.feather !== undefined ? options.feather : 1;
@@ -195,7 +195,7 @@ export async function reprocessSingleFrame(framesDir, outputDir, frameIndex, opt
   try {
     const method = options.method || 'ai';
     const bgColor = options.bgColor || '#00FF00';
-    const tolerance = options.tolerance || 30;
+    const tolerance = options.tolerance || 70;
     const colorMode = options.colorMode || 'flood';
     const edgeCleanup = options.edgeCleanup !== undefined ? options.edgeCleanup : 2;
     const feather = options.feather !== undefined ? options.feather : 1;

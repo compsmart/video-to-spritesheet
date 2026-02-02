@@ -37,15 +37,24 @@ sudo apt update
 sudo apt install ffmpeg
 ```
 
-### 4. Google Gemini API Key
+### 4. KIE.ai API Key
 
-1. Go to https://ai.google.dev/
-2. Sign in with your Google account
+1. Go to https://kie.ai/
+2. Sign up for an account
 3. Create an API key
 4. Add it to your `.env` file:
 ```
-GEMINI_API_KEY=your_api_key_here
+KIE_API_KEY=your_api_key_here
+PORT=3000
+PROJECT_MODE=shared
+PROJECT_SECRET=change-this-in-production
 ```
+
+**Project Access Modes:**
+- `PROJECT_MODE=shared` - All projects visible to everyone (default, best for single-user)
+- `PROJECT_MODE=user` - Projects isolated by user ID (best for multi-user environments)
+
+See [PROJECT_ACCESS_MODES.md](PROJECT_ACCESS_MODES.md) for detailed information.
 
 ## Running the Application
 

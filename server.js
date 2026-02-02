@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import crypto from 'crypto';
 import { generateAndDownloadVideo } from './scripts/kie-video.js';
 import { extractFrames, removeBackgrounds, cropFramesToSquare } from './scripts/process-video.js';
 import { generateSpriteSheet } from './scripts/generate-spritesheet.js';
@@ -32,6 +33,10 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Project access mode: 'user' (user-specific) or 'shared' (global access)
+const PROJECT_MODE = process.env.PROJECT_MODE || 'shared';
+const PROJECT_SECRET = process.env.PROJECT_SECRET || 'default-secret-change-this-in-production';
 
 // Middleware
 app.use(cors());
@@ -134,6 +139,24 @@ const videoUpload = multer({
 const operations = new Map();
 
 /**
+ * Generate a secure access token for a project
+ */
+function generateProjectAccessToken(projectId, userId) {
+  return crypto
+    .createHash('sha256')
+    .update(`${projectId}:${userId}:${PROJECT_SECRET}`)
+    .digest('hex');
+}
+
+/**
+ * Validate a project access token
+ */
+function validateProjectAccessToken(projectId, userId, token) {
+  const expectedToken = generateProjectAccessToken(projectId, userId);
+  return token === expectedToken;
+}
+
+/**
  * GET /api/check-api-key
  * Check if the KIE API key is configured correctly
  */
@@ -209,7 +232,7 @@ app.post('/api/animate', uploadFields, async (req, res) => {
     // Background removal options
     const bgRemovalMethod = req.body.bgRemovalMethod || 'ai';  // 'ai' or 'color'
     const bgColor = req.body.bgColor || '#00FF00';  // Hex color for color-based removal
-    const bgTolerance = parseInt(req.body.bgTolerance) || 30;  // Color tolerance
+    const bgTolerance = parseInt(req.body.bgTolerance) || 70;  // Color tolerance
     const colorMode = req.body.colorMode || 'flood';  // 'flood' or 'replace'
     
     // Output name
@@ -289,6 +312,10 @@ app.post('/api/animate', uploadFields, async (req, res) => {
     
     operations.set(operationId, operation);
     
+    // Get user ID from request (for user-specific projects)
+    const userId = req.body.userId || req.headers['x-user-id'] || 'anonymous';
+    const accessToken = generateProjectAccessToken(operationId, userId);
+    
     // Save initial project metadata
     saveProjectMetadata(operationId, {
       name: projectName,
@@ -298,6 +325,8 @@ app.post('/api/animate', uploadFields, async (req, res) => {
       outputName: outputName,
       cropToSquare: cropToSquare,
       bgRemovalOptions: operation.bgRemovalOptions,
+      userId: userId,
+      accessToken: accessToken,
     });
 
     // Use real KIE.ai Veo 3.1 API if key is present, otherwise simulate
@@ -341,7 +370,7 @@ app.post('/api/process-video', videoUpload.single('video'), async (req, res) => 
     // Background removal options
     const bgRemovalMethod = req.body.bgRemovalMethod || 'color';
     const bgColor = req.body.bgColor || '#00FF00';
-    const bgTolerance = parseInt(req.body.bgTolerance) || 30;
+    const bgTolerance = parseInt(req.body.bgTolerance) || 70;
     const colorMode = req.body.colorMode || 'flood';
     const outputName = req.body.outputName || 'spritesheet';
     const cropToSquare = req.body.cropToSquare !== 'false';
@@ -387,6 +416,10 @@ app.post('/api/process-video', videoUpload.single('video'), async (req, res) => 
     
     operations.set(operationId, operation);
     
+    // Get user ID from request (for user-specific projects)
+    const userId = req.body.userId || req.headers['x-user-id'] || 'anonymous';
+    const accessToken = generateProjectAccessToken(operationId, userId);
+    
     // Save initial project metadata
     saveProjectMetadata(operationId, {
       name: projectName,
@@ -395,6 +428,8 @@ app.post('/api/process-video', videoUpload.single('video'), async (req, res) => 
       outputName: outputName,
       cropToSquare: cropToSquare,
       bgRemovalOptions: operation.bgRemovalOptions,
+      userId: userId,
+      accessToken: accessToken,
     });
     
     // Start processing (skip video generation, go straight to frame extraction)
@@ -823,7 +858,24 @@ app.get('/api/crop-status/:operationId', (req, res) => {
 app.post('/api/continue-processing/:operationId', async (req, res) => {
   try {
     const operationId = req.params.operationId;
-    const operation = operations.get(operationId);
+    let operation = operations.get(operationId);
+    
+    // Try to reload from disk if not in memory
+    if (!operation) {
+      const metadata = loadProjectMetadata(operationId);
+      if (metadata) {
+        const paths = getProjectPaths(operationId);
+        operation = {
+          ...metadata,
+          projectId: operationId,
+          framesDir: paths.frames,
+          transparentDir: paths.transparent,
+          outputDir: paths.output,
+        };
+        operations.set(operationId, operation);
+        console.log(`Reloaded operation ${operationId} from disk`);
+      }
+    }
     
     if (!operation) {
       return res.status(404).json({ error: 'Operation not found' });
@@ -839,7 +891,7 @@ app.post('/api/continue-processing/:operationId', async (req, res) => {
     const bgOptions = {
       method: bgMethod || 'color',
       bgColor: bgColor || operation.detectedBgColor || '#00FF00',
-      tolerance: parseInt(tolerance) || 30,
+      tolerance: parseInt(tolerance) || 70,
       colorMode: colorMode || 'flood'
     };
     
@@ -873,7 +925,7 @@ app.post('/api/continue-processing/:operationId', async (req, res) => {
  */
 app.post('/api/regenerate-sprite', async (req, res) => {
   try {
-    const { outputName, operationId } = req.body;
+    const { outputName, operationId, disabledFrames = [] } = req.body;
     const name = outputName || 'spritesheet';
     
     // Get project paths - use cropped frames if available
@@ -899,8 +951,11 @@ app.post('/api/regenerate-sprite', async (req, res) => {
     console.log(`  Project: ${operationId || 'temp'}`);
     console.log(`  Transparent Dir: ${transparentDir}`);
     console.log(`  Output Dir: ${outputDir}`);
+    if (disabledFrames.length > 0) {
+      console.log(`  Disabled frames: ${disabledFrames.length}`);
+    }
     
-    const result = await generateSpriteSheet(transparentDir, outputPath, 8);
+    const result = await generateSpriteSheet(transparentDir, outputPath, 8, disabledFrames);
     
     res.json({
       success: true,
@@ -1049,16 +1104,145 @@ app.post('/api/generate-gif', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/generate-spritesheet-compressed
+ * Generate a compressed spritesheet with format and quality options
+ */
+app.post('/api/generate-spritesheet-compressed', async (req, res) => {
+  try {
+    const { 
+      operationId, 
+      outputName,
+      format = 'png',        // 'png' or 'webp'
+      maxDimension = 0,      // 0 = no scaling
+      quality = 90,          // 1-100 for webp, compression level for png
+      disabledFrames = []    // Array of 1-indexed frame numbers to exclude
+    } = req.body;
+    
+    const name = outputName || 'spritesheet';
+    
+    if (!operationId) {
+      return res.status(400).json({ error: 'No operationId provided' });
+    }
+    
+    // Validate format
+    if (!['png', 'webp'].includes(format)) {
+      return res.status(400).json({ error: 'Invalid format. Use "png" or "webp"' });
+    }
+    
+    // Get project paths - use cropped if available
+    const paths = getProjectPaths(operationId);
+    const framesDir = getBestFramesDir(operationId);
+    const outputDir = paths.output;
+    const outputFilename = `${name}.${format}`;
+    const outputPath = path.join(outputDir, outputFilename);
+    
+    console.log(`\n🖼️ Generating compressed spritesheet: ${name}`);
+    console.log(`  Project: ${operationId}`);
+    console.log(`  Frames Dir: ${framesDir}`);
+    console.log(`  Output: ${outputPath}`);
+    console.log(`  Format: ${format}`);
+    console.log(`  Max Dimension: ${maxDimension || 'original'}`);
+    console.log(`  Quality: ${quality}`);
+    
+    // Check if frames exist
+    if (!fs.existsSync(framesDir)) {
+      return res.status(400).json({ error: 'No frames found' });
+    }
+    
+    // Import the updated generateSpriteSheet function
+    const { generateSpriteSheetCompressed } = await import('./scripts/generate-spritesheet.js');
+    
+    // Generate compressed spritesheet
+    const result = await generateSpriteSheetCompressed(framesDir, outputPath, 8, {
+      format,
+      maxDimension,
+      quality,
+      disabledFrames
+    });
+    
+    // Get file size
+    const stats = fs.statSync(outputPath);
+    const fileSizeKB = (stats.size / 1024).toFixed(1);
+    const fileSizeMB = (stats.size / (1024 * 1024)).toFixed(2);
+    
+    console.log(`  ✓ Spritesheet created: ${fileSizeMB} MB (${fileSizeKB} KB)`);
+    
+    res.json({
+      success: true,
+      spritesheetPath: `/projects/${operationId}/output/${outputFilename}`,
+      metadataPath: `/projects/${operationId}/output/${name}.json`,
+      fileSize: stats.size,
+      fileSizeFormatted: stats.size > 1024 * 1024 ? `${fileSizeMB} MB` : `${fileSizeKB} KB`,
+      metadata: result.metadata,
+      settings: { format, maxDimension, quality }
+    });
+    
+  } catch (error) {
+    console.error('Error generating compressed spritesheet:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // ========== PROJECT MANAGEMENT ENDPOINTS ==========
 
 /**
  * GET /api/projects
- * List all projects
+ * List projects based on PROJECT_MODE
+ * In 'user' mode: requires userId and validates access tokens
+ * In 'shared' mode: returns all projects
  */
 app.get('/api/projects', (req, res) => {
   try {
-    const projects = listProjects();
-    res.json({ projects });
+    const allProjects = listProjects();
+    
+    if (PROJECT_MODE === 'user') {
+      // User-specific mode: filter by userId and validate tokens
+      const userId = req.query.userId || req.headers['x-user-id'];
+      
+      if (!userId) {
+        return res.json({ 
+          projects: [], 
+          mode: 'user',
+          message: 'No user ID provided' 
+        });
+      }
+      
+      // Filter projects by userId and validate access tokens
+      const userProjects = allProjects.filter(project => {
+        // Check if project belongs to this user
+        if (project.userId !== userId) return false;
+        
+        // Validate access token
+        const isValid = validateProjectAccessToken(
+          project.id, 
+          userId, 
+          project.accessToken
+        );
+        
+        if (!isValid) {
+          console.warn(`Invalid access token for project ${project.id}`);
+          return false;
+        }
+        
+        return true;
+      });
+      
+      console.log(`User ${userId} has access to ${userProjects.length}/${allProjects.length} projects`);
+      res.json({ 
+        projects: userProjects, 
+        mode: 'user',
+        userId: userId 
+      });
+      
+    } else {
+      // Shared mode: return all projects
+      res.json({ 
+        projects: allProjects, 
+        mode: 'shared' 
+      });
+    }
+    
   } catch (error) {
     console.error('Error listing projects:', error);
     res.status(500).json({ error: error.message });
@@ -1067,7 +1251,7 @@ app.get('/api/projects', (req, res) => {
 
 /**
  * GET /api/projects/:projectId
- * Get single project details
+ * Get single project details (with access control in user mode)
  */
 app.get('/api/projects/:projectId', (req, res) => {
   try {
@@ -1076,6 +1260,20 @@ app.get('/api/projects/:projectId', (req, res) => {
     
     if (!metadata) {
       return res.status(404).json({ error: 'Project not found' });
+    }
+    
+    // In user mode, validate access
+    if (PROJECT_MODE === 'user') {
+      const userId = req.query.userId || req.headers['x-user-id'];
+      
+      if (!userId || metadata.userId !== userId) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      
+      // Validate access token
+      if (!validateProjectAccessToken(projectId, userId, metadata.accessToken)) {
+        return res.status(403).json({ error: 'Invalid access token' });
+      }
     }
     
     // Add paths info
@@ -1107,11 +1305,30 @@ app.get('/api/projects/:projectId', (req, res) => {
 
 /**
  * DELETE /api/projects/:projectId
- * Delete a project and all its files
+ * Delete a project and all its files (with access control in user mode)
  */
 app.delete('/api/projects/:projectId', (req, res) => {
   try {
     const projectId = req.params.projectId;
+    
+    // In user mode, validate access
+    if (PROJECT_MODE === 'user') {
+      const userId = req.query.userId || req.headers['x-user-id'];
+      const metadata = loadProjectMetadata(projectId);
+      
+      if (!metadata) {
+        return res.status(404).json({ error: 'Project not found' });
+      }
+      
+      if (!userId || metadata.userId !== userId) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      
+      // Validate access token
+      if (!validateProjectAccessToken(projectId, userId, metadata.accessToken)) {
+        return res.status(403).json({ error: 'Invalid access token' });
+      }
+    }
     
     // Also remove from active operations if present
     operations.delete(projectId);
@@ -1666,6 +1883,13 @@ app.listen(PORT, () => {
   console.log(`🚀 Sprite Animator Server running on http://localhost:${PORT}`);
   console.log(`📁 Upload directory: ${path.resolve('uploads')}`);
   console.log(`📁 Output directory: ${path.resolve('output')}`);
+  console.log(`🔐 Project mode: ${PROJECT_MODE.toUpperCase()}`);
+  
+  if (PROJECT_MODE === 'user') {
+    console.log('   → User-specific projects (isolated by user ID)');
+  } else {
+    console.log('   → Shared projects (all users see all projects)');
+  }
   
   if (!process.env.KIE_API_KEY) {
     console.warn('⚠️  KIE_API_KEY not set. Please add it to your .env file');
