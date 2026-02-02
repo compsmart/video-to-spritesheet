@@ -8,7 +8,7 @@ let currentOperationId = null;
 let pixiApp = null;
 let animatedSprite = null;
 let currentMetadata = null;
-let currentMode = 'generate'; // 'generate' or 'process'
+let currentMode = 'process'; // 'generate' or 'process'
 
 // Local storage key for persisting state
 const STORAGE_KEY = 'animatorState';
@@ -179,6 +179,22 @@ const downloadSpritesheetBtn = document.getElementById('download-spritesheet');
 const downloadJsonBtn = document.getElementById('download-json');
 const downloadGifBtn = document.getElementById('download-gif');
 
+// GIF options elements
+const toggleGifOptionsBtn = document.getElementById('toggle-gif-options');
+const gifOptionsPanel = document.getElementById('gif-options');
+const gifMaxDimension = document.getElementById('gif-max-dimension');
+const gifFps = document.getElementById('gif-fps');
+const gifColors = document.getElementById('gif-colors');
+const gifLossy = document.getElementById('gif-lossy');
+const exportGifBtn = document.getElementById('export-gif-btn');
+const gifSizeEstimate = document.getElementById('gif-size-estimate');
+
+// Auto-crop elements
+const autoCropBtn = document.getElementById('auto-crop-btn');
+const undoCropBtn = document.getElementById('undo-crop-btn');
+const cropIndicator = document.getElementById('crop-indicator');
+const cropStatusText = document.getElementById('crop-status-text');
+
 // Project history elements
 const projectsHeader = document.getElementById('projects-header');
 const projectsContent = document.getElementById('projects-content');
@@ -191,6 +207,10 @@ const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
 
 let projectToDelete = null;
 
+// API key warning elements
+const apiKeyWarning = document.getElementById('api-key-warning');
+const apiKeyMessage = document.getElementById('api-key-message');
+
 // Initialize
 function init() {
   setupModeToggle();
@@ -201,13 +221,39 @@ function init() {
   setupBackgroundRemoval();
   setupReviewSection();
   setupProjectHistory();
+  setupGifOptions();
+  setupCropControls();
   setDefaultPrompt();
+  
+  // Apply default mode UI state (process mode is default)
+  applyModeUI();
   
   // Load projects list
   loadProjects();
   
   // Restore any saved state from previous session
   restoreSavedState();
+}
+
+// Apply UI state based on current mode
+function applyModeUI() {
+  if (currentMode === 'generate') {
+    uploadSection.classList.remove('hidden');
+    videoUploadSection.classList.add('hidden');
+    document.getElementById('settings-title').textContent = '3. Animation Settings';
+    document.querySelectorAll('.generation-only').forEach(el => el.classList.remove('hidden'));
+    generateBtn.innerHTML = '🎬 Generate Animation';
+    generateBtn.disabled = !selectedFile;
+    checkApiKeyConfiguration();
+  } else {
+    uploadSection.classList.add('hidden');
+    videoUploadSection.classList.remove('hidden');
+    document.getElementById('settings-title').textContent = '3. Processing Settings';
+    document.querySelectorAll('.generation-only').forEach(el => el.classList.add('hidden'));
+    generateBtn.innerHTML = '🔄 Process Video';
+    generateBtn.disabled = !selectedVideo;
+    hideApiKeyWarning();
+  }
 }
 
 // Setup mode toggle (Generate vs Process)
@@ -238,6 +284,9 @@ function setupModeToggle() {
         
         // Update generate button state
         generateBtn.disabled = !selectedFile;
+        
+        // Check API key configuration when switching to generate mode
+        checkApiKeyConfiguration();
       } else {
         uploadSection.classList.add('hidden');
         videoUploadSection.classList.remove('hidden');
@@ -251,6 +300,9 @@ function setupModeToggle() {
         
         // Update generate button state
         generateBtn.disabled = !selectedVideo;
+        
+        // Hide API key warning when in process mode (doesn't need API)
+        hideApiKeyWarning();
       }
     });
   });
@@ -260,6 +312,46 @@ function setupModeToggle() {
   document.querySelector('.option-group:has(#looping-checkbox)')?.parentElement?.querySelectorAll('.option-group').forEach((el, i) => {
     if (i < 4) el.classList.add('generation-only'); // First 4 option groups are for generation
   });
+}
+
+// Check if the KIE API key is configured correctly
+async function checkApiKeyConfiguration() {
+  try {
+    const response = await fetch('/api/check-api-key');
+    const data = await response.json();
+    
+    if (!data.valid) {
+      showApiKeyWarning(data.message, data.error);
+    } else {
+      hideApiKeyWarning();
+    }
+  } catch (error) {
+    console.error('Error checking API key:', error);
+    showApiKeyWarning('Unable to verify API key configuration. The server may not be running.', 'Connection error');
+  }
+}
+
+// Show API key warning banner
+function showApiKeyWarning(message, error) {
+  if (apiKeyWarning && apiKeyMessage) {
+    apiKeyMessage.textContent = message;
+    apiKeyWarning.classList.remove('hidden');
+    
+    // Add error class for more severe issues
+    if (error && error.includes('not configured')) {
+      apiKeyWarning.classList.add('error');
+    } else {
+      apiKeyWarning.classList.remove('error');
+    }
+  }
+}
+
+// Hide API key warning banner
+function hideApiKeyWarning() {
+  if (apiKeyWarning) {
+    apiKeyWarning.classList.add('hidden');
+    apiKeyWarning.classList.remove('error');
+  }
 }
 
 // Setup video upload
@@ -1314,24 +1406,96 @@ function downloadJson() {
   link.click();
 }
 
-// Download as transparent GIF
-async function downloadGif() {
-  if (!currentOperationId) return;
+// ========== GIF Export Functions ==========
+
+// GIF Presets
+const GIF_PRESETS = {
+  small: { maxDimension: 128, fps: 8, colors: 64, lossy: true },
+  medium: { maxDimension: 256, fps: 10, colors: 128, lossy: true },
+  large: { maxDimension: 512, fps: 12, colors: 256, lossy: false }
+};
+
+// Setup GIF options panel
+function setupGifOptions() {
+  // Toggle GIF options panel
+  if (toggleGifOptionsBtn) {
+    toggleGifOptionsBtn.addEventListener('click', () => {
+      gifOptionsPanel.classList.toggle('hidden');
+      toggleGifOptionsBtn.textContent = gifOptionsPanel.classList.contains('hidden') 
+        ? '🎞️ Export GIF ▼' 
+        : '🎞️ Export GIF ▲';
+    });
+  }
+  
+  // Preset buttons
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const preset = btn.dataset.preset;
+      applyGifPreset(preset);
+      
+      // Update active state
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+  
+  // Export button
+  if (exportGifBtn) {
+    exportGifBtn.addEventListener('click', exportGif);
+  }
+  
+  // Keep old button for backwards compatibility (now hidden but still functional)
+  if (downloadGifBtn) {
+    downloadGifBtn.addEventListener('click', () => {
+      // Use the new export with default settings
+      exportGif();
+    });
+  }
+}
+
+// Apply GIF preset
+function applyGifPreset(presetName) {
+  const preset = GIF_PRESETS[presetName];
+  if (!preset) return;
+  
+  if (gifMaxDimension) gifMaxDimension.value = preset.maxDimension;
+  if (gifFps) gifFps.value = preset.fps;
+  if (gifColors) gifColors.value = preset.colors;
+  if (gifLossy) gifLossy.checked = preset.lossy;
+}
+
+// Export GIF with options
+async function exportGif() {
+  if (!currentOperationId) {
+    addStatusMessage('❌ No project loaded');
+    return;
+  }
   
   try {
-    downloadGifBtn.disabled = true;
-    downloadGifBtn.textContent = '⏳ Generating GIF...';
-    addStatusMessage('🎞️ Generating transparent GIF...');
+    if (exportGifBtn) {
+      exportGifBtn.disabled = true;
+      exportGifBtn.textContent = '⏳ Generating...';
+    }
+    if (gifSizeEstimate) gifSizeEstimate.textContent = '';
     
-    const outputName = outputNameInput.value.trim() || 'animation';
+    const outputName = outputNameInput?.value.trim() || 'animation';
+    const maxDimension = parseInt(gifMaxDimension?.value) || 0;
+    const fps = parseInt(gifFps?.value) || 12;
+    const colors = parseInt(gifColors?.value) || 256;
+    const useLossy = gifLossy?.checked || false;
+    
+    addStatusMessage(`🎞️ Generating GIF (${maxDimension || 'full'}px, ${fps}fps, ${colors} colors${useLossy ? ', lossy' : ''})...`);
     
     const response = await fetch('/api/generate-gif', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         operationId: currentOperationId,
-        outputName: outputName,
-        fps: 12
+        outputName,
+        fps,
+        maxDimension,
+        colors,
+        useLossy
       })
     });
     
@@ -1341,7 +1505,13 @@ async function downloadGif() {
       throw new Error(data.error || 'GIF generation failed');
     }
     
-    addStatusMessage('✓ GIF generated! Starting download...');
+    // Show file size
+    if (gifSizeEstimate) {
+      gifSizeEstimate.textContent = data.fileSizeFormatted;
+      gifSizeEstimate.className = 'size-estimate size-result';
+    }
+    
+    addStatusMessage(`✓ GIF generated: ${data.fileSizeFormatted}`);
     
     // Download the GIF
     const link = document.createElement('a');
@@ -1352,9 +1522,140 @@ async function downloadGif() {
   } catch (error) {
     console.error('Error generating GIF:', error);
     addStatusMessage(`❌ Error: ${error.message}`);
+    if (gifSizeEstimate) gifSizeEstimate.textContent = '';
   } finally {
-    downloadGifBtn.disabled = false;
-    downloadGifBtn.textContent = '🎞️ Export GIF';
+    if (exportGifBtn) {
+      exportGifBtn.disabled = false;
+      exportGifBtn.textContent = '🎞️ Generate GIF';
+    }
+  }
+}
+
+// Legacy function for backward compatibility
+async function downloadGif() {
+  await exportGif();
+}
+
+// ========== Auto-Crop Functions ==========
+
+// Setup crop controls
+function setupCropControls() {
+  if (autoCropBtn) {
+    autoCropBtn.addEventListener('click', autoCropFrames);
+  }
+  if (undoCropBtn) {
+    undoCropBtn.addEventListener('click', undoCrop);
+  }
+}
+
+// Check crop status and update UI
+async function checkCropStatus() {
+  if (!currentOperationId) return;
+  
+  try {
+    const response = await fetch(`/api/crop-status/${currentOperationId}`);
+    const data = await response.json();
+    
+    updateCropUI(data.hasCropped);
+  } catch (error) {
+    console.error('Error checking crop status:', error);
+  }
+}
+
+// Update crop UI based on status
+function updateCropUI(hasCropped) {
+  if (cropIndicator) {
+    cropIndicator.textContent = hasCropped ? '●' : '○';
+    cropIndicator.className = 'crop-indicator ' + (hasCropped ? 'cropped' : 'not-cropped');
+  }
+  if (cropStatusText) {
+    cropStatusText.textContent = hasCropped ? 'Cropped' : 'Not cropped';
+  }
+  if (undoCropBtn) {
+    undoCropBtn.classList.toggle('hidden', !hasCropped);
+  }
+  if (autoCropBtn) {
+    autoCropBtn.textContent = hasCropped ? '✂️ Re-Crop' : '✂️ Auto-Crop';
+  }
+}
+
+// Auto-crop frames
+async function autoCropFrames() {
+  if (!currentOperationId) {
+    addStatusMessage('❌ No project loaded');
+    return;
+  }
+  
+  try {
+    autoCropBtn.disabled = true;
+    autoCropBtn.textContent = '⏳ Cropping...';
+    addStatusMessage('✂️ Auto-cropping frames...');
+    
+    const response = await fetch('/api/auto-crop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operationId: currentOperationId })
+    });
+    
+    const data = await response.json();
+    
+    if (!response.ok) {
+      throw new Error(data.error || 'Auto-crop failed');
+    }
+    
+    if (data.cropped) {
+      addStatusMessage(`✓ Frames cropped: ${data.boundingBox.width}x${data.boundingBox.height} (${data.savings}% smaller)`);
+      updateCropUI(true);
+      
+      // Reload frame editor to show cropped frames
+      await loadFrameEditor();
+    } else {
+      addStatusMessage('ℹ️ No cropping needed - content already fills the frame');
+    }
+    
+  } catch (error) {
+    console.error('Error auto-cropping:', error);
+    addStatusMessage(`❌ Error: ${error.message}`);
+  } finally {
+    autoCropBtn.disabled = false;
+    autoCropBtn.textContent = '✂️ Auto-Crop';
+    await checkCropStatus();
+  }
+}
+
+// Undo crop
+async function undoCrop() {
+  if (!currentOperationId) return;
+  
+  try {
+    undoCropBtn.disabled = true;
+    undoCropBtn.textContent = '⏳ Undoing...';
+    addStatusMessage('↩️ Undoing crop...');
+    
+    const response = await fetch('/api/undo-crop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operationId: currentOperationId })
+    });
+    
+    const data = await response.json();
+    
+    if (!response.ok) {
+      throw new Error(data.error || 'Undo crop failed');
+    }
+    
+    addStatusMessage('✓ Crop undone - using original frame dimensions');
+    updateCropUI(false);
+    
+    // Reload frame editor to show uncropped frames
+    await loadFrameEditor();
+    
+  } catch (error) {
+    console.error('Error undoing crop:', error);
+    addStatusMessage(`❌ Error: ${error.message}`);
+  } finally {
+    undoCropBtn.disabled = false;
+    undoCropBtn.textContent = '↩️ Undo Crop';
   }
 }
 
@@ -1503,8 +1804,12 @@ async function loadFrameEditor(frameCount) {
   frameGrid.innerHTML = '';
   selectedFrames.clear();
   
+  // Check crop status first
+  await checkCropStatus();
+  
   try {
     // Fetch frame list from server (use project-specific endpoint if available)
+    // The server will return cropped frames if they exist
     const framesUrl = currentOperationId 
       ? `/api/frames/${currentOperationId}`
       : '/api/frames';

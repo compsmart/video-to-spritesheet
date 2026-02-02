@@ -18,23 +18,29 @@
       <section id="mode-section" class="card">
         <h2>1. Choose Mode</h2>
         <div class="mode-toggle">
-          <label class="mode-option active" data-mode="generate">
-            <input type="radio" name="mode" value="generate" checked>
+          <label class="mode-option" data-mode="generate">
+            <input type="radio" name="mode" value="generate">
             <span class="mode-icon">🎬</span>
             <span class="mode-title">Generate Video</span>
             <span class="mode-desc">Use AI to create animation from image</span>
           </label>
-          <label class="mode-option" data-mode="process">
-            <input type="radio" name="mode" value="process">
+          <label class="mode-option active" data-mode="process">
+            <input type="radio" name="mode" value="process" checked>
             <span class="mode-icon">📹</span>
             <span class="mode-title">Process Existing Video</span>
             <span class="mode-desc">Extract frames from your own video</span>
           </label>
         </div>
+        <!-- API Key Warning Banner -->
+        <div id="api-key-warning" class="api-key-warning hidden">
+          <span class="warning-icon">⚠️</span>
+          <span id="api-key-message">API key not configured</span>
+          <a href="https://kie.ai/" target="_blank" class="api-key-link">Get API Key →</a>
+        </div>
       </section>
 
       <!-- Upload Section (Generate Mode) -->
-      <section id="upload-section" class="card">
+      <section id="upload-section" class="card hidden">
         <h2>2. Character Image (First Frame)</h2>
         
         <div id="drop-zone" class="drop-zone">
@@ -55,7 +61,7 @@
       </section>
 
       <!-- Video Upload Section (Process Mode) -->
-      <section id="video-upload-section" class="card hidden">
+      <section id="video-upload-section" class="card">
         <h2>2. Upload Video</h2>
         
         <div id="video-drop-zone" class="drop-zone">
@@ -77,7 +83,7 @@
 
       <!-- Advanced Options Section -->
       <section id="advanced-section" class="card">
-        <h2 id="settings-title">3. Animation Settings</h2>
+        <h2 id="settings-title">3. Processing Settings</h2>
         
         <!-- Animation Prompt -->
         <div class="prompt-section">
@@ -252,7 +258,7 @@
         </div>
 
         <button id="generate-btn" class="btn-primary" disabled>
-          🎬 Generate Animation
+          🔄 Process Video
         </button>
       </section>
 
@@ -362,7 +368,47 @@
           <button id="download-video" class="btn-secondary">📹 Download Video</button>
           <button id="download-spritesheet" class="btn-primary">🖼️ Download Sprite Sheet</button>
           <button id="download-json" class="btn-secondary">📋 Download JSON</button>
-          <button id="download-gif" class="btn-secondary">🎞️ Export GIF</button>
+          
+          <!-- GIF Export with Options -->
+          <div class="gif-export-section">
+            <button id="toggle-gif-options" class="btn-secondary">🎞️ Export GIF ▼</button>
+            <div id="gif-options" class="gif-options hidden">
+              <div class="gif-presets">
+                <label>Preset:</label>
+                <button class="preset-btn" data-preset="small">Small</button>
+                <button class="preset-btn" data-preset="medium">Medium</button>
+                <button class="preset-btn active" data-preset="large">Large</button>
+              </div>
+              <div class="gif-setting">
+                <label for="gif-max-dimension">Max Dimension:</label>
+                <input type="number" id="gif-max-dimension" value="0" min="0" max="2048" step="64" placeholder="0 = original">
+                <span class="setting-hint">px (0 = original size)</span>
+              </div>
+              <div class="gif-setting">
+                <label for="gif-fps">Frame Rate:</label>
+                <input type="number" id="gif-fps" value="12" min="1" max="30">
+                <span class="setting-hint">fps</span>
+              </div>
+              <div class="gif-setting">
+                <label for="gif-colors">Colors:</label>
+                <select id="gif-colors">
+                  <option value="64">64 colors</option>
+                  <option value="128">128 colors</option>
+                  <option value="256" selected>256 colors</option>
+                </select>
+              </div>
+              <div class="gif-setting">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="gif-lossy">
+                  Lossy compression (smaller file)
+                </label>
+              </div>
+              <div class="gif-actions">
+                <button id="export-gif-btn" class="btn-primary">🎞️ Generate GIF</button>
+                <span id="gif-size-estimate" class="size-estimate"></span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -385,6 +431,16 @@
             <button id="reprocess-selected-btn" class="btn-secondary" disabled>🔄 Reprocess Selected</button>
             <button id="regenerate-sprite-btn" class="btn-primary">🖼️ Regenerate Sprite Sheet</button>
           </div>
+        </div>
+        
+        <!-- Auto-Crop Controls -->
+        <div class="crop-controls">
+          <div class="crop-status" id="crop-status">
+            <span class="crop-indicator" id="crop-indicator">○</span>
+            <span id="crop-status-text">Not cropped</span>
+          </div>
+          <button id="auto-crop-btn" class="btn-secondary">✂️ Auto-Crop</button>
+          <button id="undo-crop-btn" class="btn-secondary hidden">↩️ Undo Crop</button>
         </div>
         
         <div id="frame-grid" class="frame-grid"></div>

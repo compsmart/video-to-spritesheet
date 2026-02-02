@@ -17,8 +17,12 @@ import {
   loadProjectMetadata,
   listProjects,
   deleteProject,
-  copySourceImage
+  copySourceImage,
+  hasCroppedFrames,
+  getBestFramesDir
 } from './scripts/project-manager.js';
+import { autoCropFrames, deleteCroppedFrames } from './scripts/auto-crop.js';
+import gifsicle from 'gifsicle';
 
 // Load environment variables
 dotenv.config();
@@ -128,6 +132,46 @@ const videoUpload = multer({
 
 // Store active operations
 const operations = new Map();
+
+/**
+ * GET /api/check-api-key
+ * Check if the KIE API key is configured correctly
+ */
+app.get('/api/check-api-key', (req, res) => {
+  const apiKey = process.env.KIE_API_KEY;
+  
+  if (!apiKey) {
+    return res.json({
+      valid: false,
+      error: 'KIE_API_KEY is not configured',
+      message: 'Add your KIE.ai API key to the .env file to enable video generation. Get your key from https://kie.ai/'
+    });
+  }
+  
+  // Check if it looks like a valid API key (non-empty, reasonable length)
+  const trimmedKey = apiKey.trim();
+  if (trimmedKey.length === 0) {
+    return res.json({
+      valid: false,
+      error: 'KIE_API_KEY is empty',
+      message: 'Your KIE_API_KEY in the .env file is empty. Please add a valid API key.'
+    });
+  }
+  
+  if (trimmedKey.length < 16) {
+    return res.json({
+      valid: false,
+      error: 'KIE_API_KEY appears to be invalid',
+      message: 'Your KIE_API_KEY appears too short. Please check your API key is correct.'
+    });
+  }
+  
+  // Key looks valid
+  return res.json({
+    valid: true,
+    message: 'KIE.ai API key is configured'
+  });
+});
 
 /**
  * POST /api/animate
@@ -695,6 +739,84 @@ app.post('/api/restore-frames', async (req, res) => {
 });
 
 /**
+ * POST /api/auto-crop
+ * Auto-crop frames to remove whitespace
+ */
+app.post('/api/auto-crop', async (req, res) => {
+  try {
+    const { operationId } = req.body;
+    
+    if (!operationId) {
+      return res.status(400).json({ error: 'No operationId provided' });
+    }
+    
+    const paths = getProjectPaths(operationId);
+    
+    if (!fs.existsSync(paths.transparent)) {
+      return res.status(400).json({ error: 'No transparent frames found' });
+    }
+    
+    // Run auto-crop
+    const result = await autoCropFrames(paths.transparent, paths.cropped);
+    
+    res.json(result);
+    
+  } catch (error) {
+    console.error('Error auto-cropping frames:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/undo-crop
+ * Delete cropped frames and revert to transparent
+ */
+app.post('/api/undo-crop', async (req, res) => {
+  try {
+    const { operationId } = req.body;
+    
+    if (!operationId) {
+      return res.status(400).json({ error: 'No operationId provided' });
+    }
+    
+    const paths = getProjectPaths(operationId);
+    
+    const deleted = deleteCroppedFrames(paths.cropped);
+    
+    if (deleted) {
+      console.log(`↩️ Undo crop for project ${operationId}`);
+      res.json({ success: true, message: 'Cropped frames deleted' });
+    } else {
+      res.json({ success: true, message: 'No cropped frames to delete' });
+    }
+    
+  } catch (error) {
+    console.error('Error undoing crop:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/crop-status/:operationId
+ * Check if cropped frames exist
+ */
+app.get('/api/crop-status/:operationId', (req, res) => {
+  try {
+    const operationId = req.params.operationId;
+    const hasCropped = hasCroppedFrames(operationId);
+    
+    res.json({ 
+      hasCropped,
+      framesDir: hasCropped ? 'cropped' : 'transparent'
+    });
+    
+  } catch (error) {
+    console.error('Error checking crop status:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * POST /api/continue-processing/:operationId
  * Phase 2: Continue with background removal and sprite generation after user review
  */
@@ -754,19 +876,22 @@ app.post('/api/regenerate-sprite', async (req, res) => {
     const { outputName, operationId } = req.body;
     const name = outputName || 'spritesheet';
     
-    // Get project paths - always use getProjectPaths for consistency
-    let transparentDir, outputDir, spritesheetUrlBase;
+    // Get project paths - use cropped frames if available
+    let framesDir, outputDir, spritesheetUrlBase;
     if (operationId) {
+      framesDir = getBestFramesDir(operationId);
       const paths = getProjectPaths(operationId);
-      transparentDir = paths.transparent;
       outputDir = paths.output;
       spritesheetUrlBase = `/projects/${operationId}/output`;
     } else {
       // Fallback to temp/output directories only if no operationId
-      transparentDir = path.join('temp', 'transparent');
+      framesDir = path.join('temp', 'transparent');
       outputDir = 'output';
       spritesheetUrlBase = '/output';
     }
+    
+    // For backwards compatibility, rename variable
+    const transparentDir = framesDir;
     
     const outputPath = path.join(outputDir, `${name}.png`);
     
@@ -792,41 +917,52 @@ app.post('/api/regenerate-sprite', async (req, res) => {
 
 /**
  * POST /api/generate-gif
- * Generate a transparent GIF from frames
+ * Generate a transparent GIF from frames with compression options
  */
 app.post('/api/generate-gif', async (req, res) => {
   try {
-    const { operationId, outputName, fps } = req.body;
+    const { 
+      operationId, 
+      outputName, 
+      fps = 12,
+      maxDimension = 0,  // 0 = no scaling
+      colors = 256,      // Color palette size
+      useLossy = false   // Use gifsicle lossy compression
+    } = req.body;
+    
     const name = outputName || 'animation';
-    const frameRate = fps || 12;
     
     if (!operationId) {
       return res.status(400).json({ error: 'No operationId provided' });
     }
     
-    // Get project paths
+    // Get project paths - use cropped if available
     const paths = getProjectPaths(operationId);
-    const transparentDir = paths.transparent;
+    const framesDir = getBestFramesDir(operationId);
     const outputDir = paths.output;
     const gifPath = path.join(outputDir, `${name}.gif`);
+    const tempGifPath = path.join(outputDir, `${name}_temp.gif`);
     
     console.log(`\n🎞️ Generating transparent GIF: ${name}`);
     console.log(`  Project: ${operationId}`);
-    console.log(`  Frames Dir: ${transparentDir}`);
+    console.log(`  Frames Dir: ${framesDir}`);
     console.log(`  Output: ${gifPath}`);
-    console.log(`  FPS: ${frameRate}`);
+    console.log(`  FPS: ${fps}`);
+    console.log(`  Max Dimension: ${maxDimension || 'original'}`);
+    console.log(`  Colors: ${colors}`);
+    console.log(`  Lossy Compression: ${useLossy}`);
     
     // Check if frames exist
-    if (!fs.existsSync(transparentDir)) {
-      return res.status(400).json({ error: 'No transparent frames found' });
+    if (!fs.existsSync(framesDir)) {
+      return res.status(400).json({ error: 'No frames found' });
     }
     
-    const frameFiles = fs.readdirSync(transparentDir)
+    const frameFiles = fs.readdirSync(framesDir)
       .filter(f => f.startsWith('frame_') && f.endsWith('.png'))
       .sort();
     
     if (frameFiles.length === 0) {
-      return res.status(400).json({ error: 'No frames found in transparent directory' });
+      return res.status(400).json({ error: 'No frames found' });
     }
     
     console.log(`  Frame count: ${frameFiles.length}`);
@@ -836,22 +972,30 @@ app.post('/api/generate-gif', async (req, res) => {
       fs.mkdirSync(outputDir, { recursive: true });
     }
     
-    // Use FFmpeg to create transparent GIF
-    // Two-pass approach for better quality with transparency
-    const { exec } = await import('child_process');
+    const { exec, execFile } = await import('child_process');
     const { promisify } = await import('util');
     const execAsync = promisify(exec);
+    const execFileAsync = promisify(execFile);
     
-    const inputPattern = path.join(transparentDir, 'frame_%04d.png');
+    const inputPattern = path.join(framesDir, 'frame_%04d.png');
     const palettePath = path.join(outputDir, 'palette.png');
     
-    // Generate palette for better colors (with transparency)
-    const paletteCmd = `ffmpeg -y -framerate ${frameRate} -i "${inputPattern}" -vf "palettegen=reserve_transparent=1" "${palettePath}"`;
+    // Build scale filter if maxDimension is set
+    let scaleFilter = '';
+    if (maxDimension > 0) {
+      // Scale to fit within maxDimension while preserving aspect ratio
+      scaleFilter = `scale='min(${maxDimension},iw)':'min(${maxDimension},ih)':force_original_aspect_ratio=decrease,`;
+    }
+    
+    // Generate palette with specified color count (with transparency reserved)
+    const maxColors = Math.min(colors, 255); // Reserve 1 for transparency
+    const paletteCmd = `ffmpeg -y -framerate ${fps} -i "${inputPattern}" -vf "${scaleFilter}palettegen=max_colors=${maxColors}:reserve_transparent=1" "${palettePath}"`;
     console.log('  Generating palette...');
     await execAsync(paletteCmd);
     
     // Generate GIF using palette
-    const gifCmd = `ffmpeg -y -framerate ${frameRate} -i "${inputPattern}" -i "${palettePath}" -lavfi "paletteuse=alpha_threshold=128" -gifflags -offsetting "${gifPath}"`;
+    const targetGif = useLossy ? tempGifPath : gifPath;
+    const gifCmd = `ffmpeg -y -framerate ${fps} -i "${inputPattern}" -i "${palettePath}" -lavfi "${scaleFilter}paletteuse=alpha_threshold=128" -gifflags -offsetting "${targetGif}"`;
     console.log('  Encoding GIF...');
     await execAsync(gifCmd);
     
@@ -860,17 +1004,43 @@ app.post('/api/generate-gif', async (req, res) => {
       fs.unlinkSync(palettePath);
     }
     
+    // Apply gifsicle lossy compression if requested
+    if (useLossy) {
+      console.log('  Applying lossy compression with gifsicle...');
+      try {
+        await execFileAsync(gifsicle, [
+          '--lossy=80',
+          '-O3',
+          '-o', gifPath,
+          tempGifPath
+        ]);
+        // Clean up temp file
+        if (fs.existsSync(tempGifPath)) {
+          fs.unlinkSync(tempGifPath);
+        }
+      } catch (gifsicleError) {
+        console.warn('  ⚠️ Gifsicle compression failed, using uncompressed GIF');
+        // Move temp to final if gifsicle fails
+        if (fs.existsSync(tempGifPath)) {
+          fs.renameSync(tempGifPath, gifPath);
+        }
+      }
+    }
+    
     // Get file size
     const stats = fs.statSync(gifPath);
+    const fileSizeKB = (stats.size / 1024).toFixed(1);
     const fileSizeMB = (stats.size / (1024 * 1024)).toFixed(2);
     
-    console.log(`  ✓ GIF created: ${fileSizeMB} MB`);
+    console.log(`  ✓ GIF created: ${fileSizeMB} MB (${fileSizeKB} KB)`);
     
     res.json({
       success: true,
       gifPath: `/projects/${operationId}/output/${name}.gif`,
       fileSize: stats.size,
-      frameCount: frameFiles.length
+      fileSizeFormatted: stats.size > 1024 * 1024 ? `${fileSizeMB} MB` : `${fileSizeKB} KB`,
+      frameCount: frameFiles.length,
+      settings: { fps, maxDimension, colors, useLossy }
     });
     
   } catch (error) {
@@ -1003,6 +1173,7 @@ app.post('/api/projects/:projectId/load', (req, res) => {
 /**
  * GET /api/frames/:projectId
  * Get list of frames for a specific project
+ * Returns cropped frames if available, otherwise transparent
  */
 app.get('/api/frames/:projectId', (req, res) => {
   try {
@@ -1010,7 +1181,22 @@ app.get('/api/frames/:projectId', (req, res) => {
     const frameType = req.query.type || 'transparent';
     const paths = getProjectPaths(projectId);
     
-    const framesDir = frameType === 'raw' ? paths.frames : paths.transparent;
+    let framesDir, subdir;
+    
+    if (frameType === 'raw') {
+      framesDir = paths.frames;
+      subdir = 'frames';
+    } else {
+      // Use cropped frames if they exist, otherwise transparent
+      const hasCropped = hasCroppedFrames(projectId);
+      if (hasCropped) {
+        framesDir = paths.cropped;
+        subdir = 'cropped';
+      } else {
+        framesDir = paths.transparent;
+        subdir = 'transparent';
+      }
+    }
     
     if (!fs.existsSync(framesDir)) {
       return res.json({ frames: [], type: frameType, count: 0 });
@@ -1020,14 +1206,13 @@ app.get('/api/frames/:projectId', (req, res) => {
       .filter(f => f.startsWith('frame_') && f.endsWith('.png'))
       .sort();
     
-    const subdir = frameType === 'raw' ? 'frames' : 'transparent';
     const frames = frameFiles.map((file, index) => ({
       index: index + 1,
       filename: file,
       path: `/projects/${projectId}/${subdir}/${file}`
     }));
 
-    res.json({ frames, type: frameType, count: frames.length });
+    res.json({ frames, type: subdir, count: frames.length });
   } catch (error) {
     console.error('Error getting frames:', error);
     res.status(500).json({ error: error.message });

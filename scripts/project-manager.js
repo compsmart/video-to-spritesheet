@@ -34,9 +34,32 @@ export function getProjectPaths(projectId) {
     root: projectDir,
     frames: path.join(projectDir, 'frames'),
     transparent: path.join(projectDir, 'transparent'),
+    cropped: path.join(projectDir, 'cropped'),
     output: path.join(projectDir, 'output'),
     metadataFile: path.join(projectDir, 'project.json'),
   };
+}
+
+/**
+ * Check if cropped frames exist for a project
+ */
+export function hasCroppedFrames(projectId) {
+  const paths = getProjectPaths(projectId);
+  if (!fs.existsSync(paths.cropped)) return false;
+  
+  const files = fs.readdirSync(paths.cropped).filter(f => f.startsWith('frame_') && f.endsWith('.png'));
+  return files.length > 0;
+}
+
+/**
+ * Get the best available frames directory (cropped if exists, else transparent)
+ */
+export function getBestFramesDir(projectId) {
+  const paths = getProjectPaths(projectId);
+  if (hasCroppedFrames(projectId)) {
+    return paths.cropped;
+  }
+  return paths.transparent;
 }
 
 /**
