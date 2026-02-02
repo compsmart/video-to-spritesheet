@@ -2,10 +2,11 @@
 
 An AI-powered sprite animation pipeline that converts images or videos into transparent sprite sheets for game development and animation projects. Features advanced background removal, frame editing, and multiple export formats.
 
-<video width="500" controls>
-  <source src="Mp4-To-Gif.mp4" type="video/mp4">
-  Your browser does not support the video tag.
-</video>
+<a href="https://www.youtube.com/watch?v=3Xfr41zAqy4" target="_blank">
+  <img src="https://img.youtube.com/vi/3Xfr41zAqy4/maxresdefault.jpg" alt="Sprite Animator Demo Video" width="500">
+</a>
+
+[Watch on YouTube →](https://www.youtube.com/watch?v=3Xfr41zAqy4)
 
 ## Table of Contents
 
