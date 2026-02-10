@@ -189,7 +189,7 @@ const Stepper = {
     // When navigating to step 2 in process mode, reload frame review if we have frames
     if (page === 'process' && step === 2 && state.currentOperationId) {
       try {
-        const response = await fetch(`/api/status/${state.currentOperationId}`);
+        const response = await fetch(`api/status/${state.currentOperationId}`);
         if (response.ok) {
           const data = await response.json();
           
@@ -408,7 +408,7 @@ function init() {
 // ========== API Key Check ==========
 async function checkApiKeyAvailability() {
   try {
-    const response = await fetch('/api/check-api-key');
+    const response = await fetch('api/check-api-key');
     const data = await response.json();
     
     if (!data.valid) {
@@ -434,14 +434,21 @@ function hideGeneratePage() {
     generateNavLink.style.display = 'none';
     console.log('Hidden: Generate page nav link');
   }
-  
+
   // Hide home page card for Generate with AI
   const generateHomeCard = document.querySelector('a.home-card[href="#/generate"]');
   if (generateHomeCard) {
     generateHomeCard.style.display = 'none';
     console.log('Hidden: Generate with AI home card');
   }
-  
+
+  // Center the remaining home option card
+  const homeOptions = document.querySelector('.home-options');
+  if (homeOptions) {
+    homeOptions.classList.add('single-option');
+    console.log('Centered: Process Video card on home page');
+  }
+
   // If user somehow navigates to /generate, redirect to home
   if (window.location.hash === '#/generate') {
     window.location.hash = '#/';
@@ -500,7 +507,7 @@ function setupProcessPage() {
       // If we have an active project with frames, just navigate to step 2
       if (state.currentOperationId) {
         try {
-          const response = await fetch(`/api/status/${state.currentOperationId}`);
+          const response = await fetch(`api/status/${state.currentOperationId}`);
           if (response.ok) {
             const data = await response.json();
             
@@ -818,16 +825,16 @@ function setupLastFrameUpload() {
     
     elements.lastFrameDrop.addEventListener('dragover', (e) => {
       e.preventDefault();
-      elements.lastFrameDrop.style.borderColor = '#667eea';
+      elements.lastFrameDrop.style.borderColor = '#6366f1';
     });
     
     elements.lastFrameDrop.addEventListener('dragleave', () => {
-      elements.lastFrameDrop.style.borderColor = '#ccc';
+      elements.lastFrameDrop.style.borderColor = '#334155';
     });
     
     elements.lastFrameDrop.addEventListener('drop', (e) => {
       e.preventDefault();
-      elements.lastFrameDrop.style.borderColor = '#ccc';
+      elements.lastFrameDrop.style.borderColor = '#334155';
       if (e.dataTransfer.files.length > 0) {
         handleLastFrameSelect(e.dataTransfer.files[0]);
       }
@@ -887,16 +894,16 @@ function setupReferenceImages() {
     
     dropZone.addEventListener('dragover', (e) => {
       e.preventDefault();
-      dropZone.style.borderColor = '#667eea';
+      dropZone.style.borderColor = '#6366f1';
     });
     
     dropZone.addEventListener('dragleave', () => {
-      dropZone.style.borderColor = '#ccc';
+      dropZone.style.borderColor = '#334155';
     });
     
     dropZone.addEventListener('drop', (e) => {
       e.preventDefault();
-      dropZone.style.borderColor = '#ccc';
+      dropZone.style.borderColor = '#334155';
       if (e.dataTransfer.files.length > 0) {
         handleReferenceSelect(i, e.dataTransfer.files[0]);
       }
@@ -970,11 +977,10 @@ function setupBackgroundRemovalOptions(mode) {
   const toleranceValue = document.getElementById(`${prefix}tolerance-value`);
   const presets = pageEl.querySelectorAll(`.color-preset${mode === 'generate' ? '.gen-preset' : ':not(.gen-preset)'}`);
   
-  // Method toggle
+  // Method toggle (hidden - defaults to color key)
   methodRadios.forEach(radio => {
     radio.addEventListener('change', () => {
-      const isColor = radio.value === 'color' && radio.checked;
-      if (colorOptions) colorOptions.classList.toggle('hidden', !isColor);
+      // Color key options always visible since method toggle is hidden
     });
   });
   
@@ -1031,15 +1037,20 @@ function updatePresetHighlight(color, presets) {
 // ========== Video Processing ==========
 async function startVideoProcessing() {
   if (!state.selectedVideo) return;
-  
+
+  // Check auth + credits BEFORE processing
+  if (!await window.authManager.checkCreditsForAction('video_sprite', 'process_video')) {
+    return; // Modal shown automatically
+  }
+
   try {
     // We're already on step 2 - show progress section
     if (elements.progressSection) elements.progressSection.classList.remove('hidden');
     if (elements.frameReviewSection) elements.frameReviewSection.classList.add('hidden');
-    
+
     addStatusMessage('Uploading video...');
     updateProgress(5, 'Uploading video...');
-    
+
     const formData = new FormData();
     formData.append('video', state.selectedVideo);
     
@@ -1048,7 +1059,7 @@ async function startVideoProcessing() {
     formData.append('bgRemovalMethod', 'color'); // Default, will be overridden
     formData.append('bgColor', '#00FF00');
     formData.append('bgTolerance', '70');
-    formData.append('colorMode', 'flood');
+    formData.append('colorMode', 'replace');
     formData.append('outputName', 'spritesheet');
     
     // Crop option (from step 2 frame review)
@@ -1058,13 +1069,23 @@ async function startVideoProcessing() {
     // Add user ID for project access control
     formData.append('userId', state.userId);
     
-    const response = await fetch('/api/process-video', {
+    const response = await fetch('api/process-video', {
       method: 'POST',
       body: formData
     });
-    
+
+    // Handle auth errors
+    if (response.status === 401) {
+      window.authManager.showLoginModal();
+      throw new Error('Authentication required');
+    }
+    if (response.status === 402) {
+      window.authManager.showCreditsModal();
+      throw new Error('Insufficient credits');
+    }
+
     const data = await response.json();
-    
+
     if (!response.ok) {
       throw new Error(data.error || 'Upload failed');
     }
@@ -1188,7 +1209,7 @@ async function startGeneration() {
     // Add user ID for project access control
     formData.append('userId', state.userId);
     
-    const response = await fetch('/api/animate', {
+    const response = await fetch('api/animate', {
       method: 'POST',
       body: formData
     });
@@ -1227,7 +1248,7 @@ async function pollStatus() {
   if (!state.currentOperationId) return;
   
   try {
-    const response = await fetch(`/api/status/${state.currentOperationId}`);
+    const response = await fetch(`api/status/${state.currentOperationId}`);
     const data = await response.json();
     
     if (!response.ok) {
@@ -1239,7 +1260,20 @@ async function pollStatus() {
     }
     
     updateProgress(data.progress, getStatusText(data.status));
-    
+
+    // Update bg removal frame progress
+    if (data.status === 'removing_backgrounds' && data.framesTotal > 0) {
+      const progressText = `Removing backgrounds... ${data.framesProcessed} / ${data.framesTotal} frames`;
+      if (elements.bgProgressText) elements.bgProgressText.textContent = progressText;
+      if (elements.bgProgressFill) {
+        const pct = Math.round((data.framesProcessed / data.framesTotal) * 100);
+        elements.bgProgressFill.style.width = `${pct}%`;
+      }
+    } else if (data.status === 'generating_sprite') {
+      if (elements.bgProgressText) elements.bgProgressText.textContent = 'Generating sprite sheet...';
+      if (elements.bgProgressFill) elements.bgProgressFill.style.width = '95%';
+    }
+
     if (data.status === 'frames_ready') {
       // Stay on step 2, show frame review section
       addStatusMessage('Frames extracted successfully!');
@@ -1309,7 +1343,7 @@ async function pollStatusGenerate() {
   };
   
   try {
-    const response = await fetch(`/api/status/${state.currentOperationId}`);
+    const response = await fetch(`api/status/${state.currentOperationId}`);
     const data = await response.json();
     
     if (!response.ok) {
@@ -1373,12 +1407,26 @@ function setupFrameReview() {
     });
   }
   
+  // Wire up color presets in the review section
+  const reviewSection = document.getElementById('frame-review-section');
+  if (reviewSection) {
+    const presets = reviewSection.querySelectorAll('.color-preset');
+    presets.forEach(preset => {
+      preset.addEventListener('click', () => {
+        const color = preset.dataset.color;
+        if (elements.reviewBgColor) elements.reviewBgColor.value = color;
+        if (elements.reviewBgHex) elements.reviewBgHex.value = color;
+        presets.forEach(p => p.classList.toggle('active', p.dataset.color?.toUpperCase() === color.toUpperCase()));
+      });
+    });
+  }
+
   if (elements.reviewTolerance && elements.reviewToleranceValue) {
     elements.reviewTolerance.addEventListener('input', () => {
       elements.reviewToleranceValue.textContent = elements.reviewTolerance.value;
     });
   }
-  
+
   if (elements.continueProcessingBtn) {
     elements.continueProcessingBtn.addEventListener('click', continueProcessing);
   }
@@ -1407,8 +1455,8 @@ async function loadFramePreviews(frameCount) {
   
   try {
     const framesUrl = state.currentOperationId 
-      ? `/api/frames/${state.currentOperationId}?type=raw`
-      : '/api/frames?type=raw';
+      ? `api/frames/${state.currentOperationId}?type=raw`
+      : 'api/frames?type=raw';
     const response = await fetch(framesUrl);
     const data = await response.json();
     
@@ -1441,9 +1489,9 @@ async function continueProcessing() {
   
   try {
     const reviewBgMethod = document.querySelector('input[name="review-bg-method"]:checked')?.value || 'color';
-    const reviewColorMode = document.querySelector('input[name="review-color-mode"]:checked')?.value || 'flood';
+    const reviewColorMode = document.querySelector('input[name="review-color-mode"]:checked')?.value || 'replace';
     const reviewBgColor = elements.reviewBgHex?.value || '#00FF00';
-    const reviewTolerance = elements.reviewTolerance?.value || '30';
+    const reviewTolerance = elements.reviewTolerance?.value || '70';
     const cropToSquare = elements.cropToSquare?.checked ?? true;
     
     // Move to step 3
@@ -1458,7 +1506,7 @@ async function continueProcessing() {
     if (elements.bgProgressText) elements.bgProgressText.textContent = 'Removing backgrounds...';
     if (elements.bgProgressFill) elements.bgProgressFill.style.width = '10%';
     
-    const response = await fetch(`/api/continue-processing/${state.currentOperationId}`, {
+    const response = await fetch(`api/continue-processing/${state.currentOperationId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1530,7 +1578,7 @@ async function loadFramePreviewsGenerate(frameCount) {
   grid.innerHTML = '';
   
   try {
-    const response = await fetch(`/api/frames/${state.currentOperationId}?type=raw`);
+    const response = await fetch(`api/frames/${state.currentOperationId}?type=raw`);
     const data = await response.json();
     
     const framesToShow = data.frames?.slice(0, 12) || [];
@@ -1563,12 +1611,12 @@ async function continueProcessingGenerate() {
   
   try {
     const reviewBgMethod = document.querySelector('input[name="gen-review-bg-method"]:checked')?.value || 'color';
-    const reviewColorMode = document.querySelector('input[name="gen-review-color-mode"]:checked')?.value || 'flood';
+    const reviewColorMode = document.querySelector('input[name="gen-review-color-mode"]:checked')?.value || 'replace';
     const reviewBgColor = document.getElementById('gen-review-bg-hex')?.value || '#00FF00';
     const reviewTolerance = document.getElementById('gen-review-tolerance')?.value || '70';
     const reviewOutputName = document.getElementById('gen-review-output-name')?.value || 'spritesheet';
     
-    const response = await fetch(`/api/continue-processing/${state.currentOperationId}`, {
+    const response = await fetch(`api/continue-processing/${state.currentOperationId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1797,7 +1845,7 @@ function downloadVideo() {
   if (!state.currentOperationId) return;
   
   const link = document.createElement('a');
-  link.href = `/projects/${state.currentOperationId}/video.mp4`;
+  link.href = `projects/${state.currentOperationId}/video.mp4`;
   link.download = `animation-${state.currentOperationId}.mp4`;
   link.click();
 }
@@ -1807,7 +1855,7 @@ function downloadJson() {
   
   const outputName = elements.outputNameInput?.value || 'spritesheet';
   const link = document.createElement('a');
-  link.href = `/projects/${state.currentOperationId}/output/${outputName}.json`;
+  link.href = `projects/${state.currentOperationId}/output/${outputName}.json`;
   link.download = `${outputName}.json`;
   link.click();
 }
@@ -1918,7 +1966,7 @@ async function exportGif(mode) {
     
     addStatusMessage(`🎞️ Generating GIF (${maxDimension || 'full'}px, ${fps}fps, ${colors} colors${useLossy ? ', lossy' : ''})...`);
     
-    const response = await fetch('/api/generate-gif', {
+    const response = await fetch('api/generate-gif', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2093,7 +2141,7 @@ async function exportSpritesheet(mode) {
     
     addStatusMessage(`🖼️ Generating ${format.toUpperCase()} spritesheet (${maxDimension || 'full'}px, quality ${quality})...`);
     
-    const response = await fetch('/api/generate-spritesheet-compressed', {
+    const response = await fetch('api/generate-spritesheet-compressed', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2236,8 +2284,8 @@ async function loadFrameEditor(frameCount) {
   
   try {
     const framesUrl = state.currentOperationId 
-      ? `/api/frames/${state.currentOperationId}`
-      : '/api/frames';
+      ? `api/frames/${state.currentOperationId}`
+      : 'api/frames';
     const response = await fetch(framesUrl);
     const data = await response.json();
     
@@ -2428,7 +2476,7 @@ async function reprocessFrames(frameIndices) {
     const bgColor = elements.reprocessBgHex?.value || '#00FF00';
     const tolerance = elements.reprocessTolerance?.value || 70;
     
-    const response = await fetch('/api/reprocess-frames', {
+    const response = await fetch('api/reprocess-frames', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2480,7 +2528,7 @@ async function restoreSelectedFrames() {
       if (frameItem) frameItem.classList.add('processing');
     });
     
-    const response = await fetch('/api/restore-frames', {
+    const response = await fetch('api/restore-frames', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2528,7 +2576,7 @@ async function regenerateSpritesheet() {
     const outputName = elements.outputNameInput?.value.trim() || 'spritesheet';
     const disabledFrames = Array.from(state.disabledFrames);
     
-    const response = await fetch('/api/regenerate-sprite', {
+    const response = await fetch('api/regenerate-sprite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ outputName, operationId: state.currentOperationId, disabledFrames })
@@ -2565,7 +2613,7 @@ async function regenerateSpriteSheet() {
     const outputName = elements.outputNameInput?.value.trim() || 'spritesheet';
     const disabledFrames = Array.from(state.disabledFrames);
     
-    const response = await fetch('/api/regenerate-sprite', {
+    const response = await fetch('api/regenerate-sprite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ outputName, operationId: state.currentOperationId, disabledFrames })
@@ -2600,7 +2648,7 @@ async function checkCropStatus() {
   if (!state.currentOperationId) return;
   
   try {
-    const response = await fetch(`/api/crop-status/${state.currentOperationId}`);
+    const response = await fetch(`api/crop-status/${state.currentOperationId}`);
     const data = await response.json();
     updateCropUI(data.hasCropped);
   } catch (error) {
@@ -2637,7 +2685,7 @@ async function autoCropFrames() {
     }
     addStatusMessage('✂️ Auto-cropping frames...');
     
-    const response = await fetch('/api/auto-crop', {
+    const response = await fetch('api/auto-crop', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ operationId: state.currentOperationId })
@@ -2679,7 +2727,7 @@ async function undoCrop() {
     }
     addStatusMessage('↩️ Undoing crop...');
     
-    const response = await fetch('/api/undo-crop', {
+    const response = await fetch('api/undo-crop', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ operationId: state.currentOperationId })
@@ -2728,7 +2776,7 @@ async function loadProjects() {
   
   try {
     // Include user ID in request for user-specific mode
-    const url = `/api/projects?userId=${encodeURIComponent(state.userId)}`;
+    const url = `api/projects?userId=${encodeURIComponent(state.userId)}`;
     const response = await fetch(url, {
       headers: {
         'X-User-Id': state.userId
@@ -2831,7 +2879,7 @@ async function loadProject(projectId) {
   try {
     addStatusMessage('📂 Loading project...');
     
-    const response = await fetch(`/api/projects/${projectId}/load`, {
+    const response = await fetch(`api/projects/${projectId}/load`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -2980,7 +3028,7 @@ async function deleteProject(projectId) {
       elements.confirmDeleteBtn.textContent = 'Deleting...';
     }
     
-    const url = `/api/projects/${projectId}?userId=${encodeURIComponent(state.userId)}`;
+    const url = `api/projects/${projectId}?userId=${encodeURIComponent(state.userId)}`;
     const response = await fetch(url, {
       method: 'DELETE',
       headers: {
@@ -3037,7 +3085,7 @@ async function loadRecentProjectsDropdown() {
   if (!elements.recentProjectsList) return;
   
   try {
-    const url = `/api/projects?userId=${encodeURIComponent(state.userId)}`;
+    const url = `api/projects?userId=${encodeURIComponent(state.userId)}`;
     const response = await fetch(url, {
       headers: {
         'X-User-Id': state.userId
@@ -3089,18 +3137,20 @@ async function loadRecentProjectsDropdown() {
 
 async function loadHomeRecentProjects() {
   if (!elements.homeRecentList) return;
-  
+
   try {
-    const url = `/api/projects?userId=${encodeURIComponent(state.userId)}`;
+    const url = `api/projects?userId=${encodeURIComponent(state.userId)}`;
     const response = await fetch(url, {
       headers: {
         'X-User-Id': state.userId
       }
     });
     const data = await response.json();
-    
+
     if (!data.projects || data.projects.length === 0) {
-      elements.homeRecentList.innerHTML = '<p class="dropdown-empty">No recent projects</p>';
+      // No projects exist, redirect to process page to start new project
+      console.log('No projects found, redirecting to process page');
+      window.location.hash = '#/process';
       return;
     }
     
@@ -3108,9 +3158,11 @@ async function loadHomeRecentProjects() {
       .filter(p => p.status === 'completed')
       .sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt))
       .slice(0, 3);
-    
+
     if (recent.length === 0) {
-      elements.homeRecentList.innerHTML = '<p class="dropdown-empty">No completed projects yet</p>';
+      // No completed projects, redirect to process page to start new project
+      console.log('No completed projects found, redirecting to process page');
+      window.location.hash = '#/process';
       return;
     }
     
@@ -3150,7 +3202,7 @@ async function loadHomeRecentProjects() {
 // ========== API Key Check ==========
 async function checkApiKeyConfiguration() {
   try {
-    const response = await fetch('/api/check-api-key');
+    const response = await fetch('api/check-api-key');
     const data = await response.json();
     
     if (!data.valid) {
@@ -3188,13 +3240,13 @@ function hideApiKeyWarning() {
 function getBgRemovalMethod(mode) {
   const name = mode === 'generate' ? 'gen-bg-method' : 'bg-method';
   const selectedRadio = document.querySelector(`input[name="${name}"]:checked`);
-  return selectedRadio ? selectedRadio.value : 'ai';
+  return selectedRadio ? selectedRadio.value : 'color';
 }
 
 function getColorMode(mode) {
   const name = mode === 'generate' ? 'gen-color-mode' : 'color-mode';
   const selectedRadio = document.querySelector(`input[name="${name}"]:checked`);
-  return selectedRadio ? selectedRadio.value : 'flood';
+  return selectedRadio ? selectedRadio.value : 'replace';
 }
 
 
@@ -3251,7 +3303,7 @@ async function cancelOperation() {
       elements.cancelBtn.textContent = '⏹️ Cancelling...';
     }
     
-    const response = await fetch(`/api/cancel/${state.currentOperationId}`, {
+    const response = await fetch(`api/cancel/${state.currentOperationId}`, {
       method: 'POST'
     });
     
@@ -3325,7 +3377,7 @@ async function restoreSavedState() {
     console.log(`🔄 Restoring saved state: ${state.currentOperationId} (${state.currentMode})`);
     
     // Check status
-    const response = await fetch(`/api/status/${state.currentOperationId}`);
+    const response = await fetch(`api/status/${state.currentOperationId}`);
     
     if (!response.ok) {
       console.log('❌ Project not found, clearing state');

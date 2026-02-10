@@ -83,9 +83,9 @@ def auto_detect_bg_color(img_array):
     color_counts = {}
     for pixel in non_black_pixels:
         # Round to nearest 8 to group similar colors
-        r = round(pixel[0] / 8) * 8
-        g = round(pixel[1] / 8) * 8
-        b = round(pixel[2] / 8) * 8
+        r = min(round(pixel[0] / 8) * 8, 255)
+        g = min(round(pixel[1] / 8) * 8, 255)
+        b = min(round(pixel[2] / 8) * 8, 255)
         key = (r, g, b)
         color_counts[key] = color_counts.get(key, 0) + 1
     

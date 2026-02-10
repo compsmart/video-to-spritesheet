@@ -143,7 +143,7 @@ export function listProjects() {
         const paths = getProjectPaths(dir);
         const thumbnailPath = path.join(paths.frames, 'frame_0001.png');
         if (fs.existsSync(thumbnailPath)) {
-          metadata.thumbnail = `/projects/${dir}/frames/frame_0001.png`;
+          metadata.thumbnail = `projects/${dir}/frames/frame_0001.png`;
         }
         
         // Count frames if not in metadata

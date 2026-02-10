@@ -56,9 +56,9 @@ def analyze_frame(image_path):
     rounded = []
     for r, g, b in edge_pixels:
         rounded.append((
-            round(r / 8) * 8,
-            round(g / 8) * 8,
-            round(b / 8) * 8
+            min(round(r / 8) * 8, 255),
+            min(round(g / 8) * 8, 255),
+            min(round(b / 8) * 8, 255)
         ))
     
     # Count occurrences
@@ -117,9 +117,9 @@ def main():
     rounded_all = []
     for r, g, b in all_colors:
         rounded_all.append((
-            round(r / 8) * 8,
-            round(g / 8) * 8,
-            round(b / 8) * 8
+            min(round(r / 8) * 8, 255),
+            min(round(g / 8) * 8, 255),
+            min(round(b / 8) * 8, 255)
         ))
     
     overall_counts = Counter(rounded_all)

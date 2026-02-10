@@ -4,49 +4,71 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sprite Animator - AI-Powered Animation Pipeline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script src="/saas/shared-assets/auth.js"></script>
 </head>
 <body>
-  <!-- Top Navigation Bar -->
-  <nav class="top-nav">
-    <div class="nav-container">
-      <a href="#/" class="nav-brand">
-        <span class="brand-icon">🎬</span>
-        <span class="brand-text">Sprite Animator</span>
-      </a>
-      
-      <div class="nav-links">
-        <a href="#/process" class="nav-link" data-page="process">
-          <span class="nav-icon">📹</span>
-          Process Video
-        </a>
-        <a href="#/generate" class="nav-link" data-page="generate">
-          <span class="nav-icon">✨</span>
-          Generate Video
-        </a>
-        <a href="#/projects" class="nav-link" data-page="projects">
-          <span class="nav-icon">📁</span>
-          Projects
-        </a>
+  <!-- Auth Header -->
+  <!-- Auth Modal -->
+  <div id="auth-modal-container"></div>
+  <script>
+      fetch('/saas/shared-assets/auth-modal.html')
+          .then(r => r.text())
+          .then(html => document.getElementById('auth-modal-container').innerHTML = html);
+  </script>
+
+  <!-- Credits Modal -->
+  <div id="credits-modal-container"></div>
+  <script>
+      fetch('/saas/shared-assets/credits-modal.html')
+          .then(r => r.text())
+          .then(html => document.getElementById('credits-modal-container').innerHTML = html);
+  </script>
+
+  <!-- Corporate Header -->
+    <header class="app-header">
+    <a href="/saas/" class="logo-link">
+      COMPSMART <span>SAAS</span>
+    </a>
+    <h1>Sprite Animator</h1>
+    <div class="header-right">
+      <div class="credits-display hidden" id="creditsDisplay">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 6v12M9 9l3-3 3 3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="creditsBalance">0</span>
+        <span style="color: var(--text-secondary);">credits</span>
       </div>
-      
-      <div class="nav-actions">
-        <div class="recent-projects-dropdown">
-          <button class="dropdown-toggle" id="recent-projects-toggle">
-            <span>Recent</span>
-            <span class="dropdown-arrow">▼</span>
-          </button>
-          <div class="dropdown-menu hidden" id="recent-projects-menu">
-            <div class="dropdown-header">Recent Projects</div>
-            <div id="recent-projects-list" class="dropdown-list">
-              <p class="dropdown-empty">No recent projects</p>
-            </div>
-            <a href="#/projects" class="dropdown-footer">View All Projects →</a>
+      <button class="auth-login-btn hidden" id="authLoginBtn" onclick="authManager.showLoginModal()">Sign in</button>
+      <div class="user-menu hidden" id="userMenu">
+        <button class="user-avatar-btn" id="userAvatarBtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </button>
+        <div class="user-dropdown" id="userDropdown">
+          <div class="user-dropdown-header">
+            <div style="font-weight: 600;" id="userDropdownName">User</div>
+            <div class="user-dropdown-email" id="userDropdownEmail">user@example.com</div>
+          </div>
+          <div class="user-dropdown-menu">
+            <a href="/saas/projects/" class="user-dropdown-item">My Projects</a>
+            <a href="/account" class="user-dropdown-item">Account Settings</a>
+            <button class="user-dropdown-item" onclick="authManager.showCreditsModal()">Buy Credits</button>
+            <div class="user-dropdown-divider"></div>
+            <button class="user-dropdown-item" onclick="authManager.logout()">Logout</button>
           </div>
         </div>
       </div>
     </div>
-  </nav>
+  </header>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      if (window.authManager) window.authManager.updateUI();
+    });
+  </script>
 
   <div class="app-container">
     <!-- ==================== PROCESS VIDEO PAGE ==================== -->
@@ -176,30 +198,27 @@
           <div class="review-settings">
             <h3>Background Removal Settings</h3>
             
-            <div class="review-method-toggle">
+            <!-- Method and color mode hidden: defaults to color key + replace all -->
+            <div class="review-method-toggle" style="display:none">
               <label class="radio-label">
                 <input type="radio" name="review-bg-method" value="ai">
                 <span>AI-Powered</span>
-                <small>Best for complex backgrounds</small>
               </label>
               <label class="radio-label">
                 <input type="radio" name="review-bg-method" value="color" checked>
                 <span>Color Key</span>
-                <small>Best for solid color backgrounds</small>
               </label>
             </div>
-            
+
             <div class="review-color-options">
-              <div class="review-color-mode">
+              <div class="review-color-mode" style="display:none">
                 <label class="radio-label small">
-                  <input type="radio" name="review-color-mode" value="flood" checked>
+                  <input type="radio" name="review-color-mode" value="flood">
                   <span>Flood Fill</span>
-                  <small>Edge-connected only (faster)</small>
                 </label>
                 <label class="radio-label small">
-                  <input type="radio" name="review-color-mode" value="replace">
+                  <input type="radio" name="review-color-mode" value="replace" checked>
                   <span>Replace All</span>
-                  <small>All matching pixels</small>
                 </label>
               </div>
               
@@ -682,31 +701,27 @@
           <p class="step-description">Configure how the background will be removed after video generation.</p>
           
           <div class="option-group bg-removal-section">
-            <label>🎭 Removal Method</label>
-            <div class="bg-method-toggle">
+            <!-- Method and color mode hidden: defaults to color key + replace all -->
+            <div class="bg-method-toggle" style="display:none">
               <label class="radio-label">
-                <input type="radio" name="gen-bg-method" value="ai" checked>
-                <span>🤖 AI-Powered</span>
-                <small>Best for complex backgrounds</small>
+                <input type="radio" name="gen-bg-method" value="ai">
+                <span>AI-Powered</span>
               </label>
               <label class="radio-label">
-                <input type="radio" name="gen-bg-method" value="color">
-                <span>🎨 Color Key</span>
-                <small>Best for solid color backgrounds</small>
+                <input type="radio" name="gen-bg-method" value="color" checked>
+                <span>Color Key</span>
               </label>
             </div>
-            
-            <div id="gen-color-key-options" class="color-key-options hidden">
-              <div class="color-mode-toggle">
+
+            <div id="gen-color-key-options" class="color-key-options">
+              <div class="color-mode-toggle" style="display:none">
                 <label class="radio-label small">
-                  <input type="radio" name="gen-color-mode" value="flood" checked>
+                  <input type="radio" name="gen-color-mode" value="flood">
                   <span>Flood Fill</span>
-                  <small>Edge-connected only</small>
                 </label>
                 <label class="radio-label small">
-                  <input type="radio" name="gen-color-mode" value="replace">
+                  <input type="radio" name="gen-color-mode" value="replace" checked>
                   <span>Replace All</span>
-                  <small>All matching pixels</small>
                 </label>
               </div>
               <div class="color-picker-row">
@@ -802,25 +817,26 @@
           <div class="review-settings">
             <h3>⚙️ Adjust Background Removal</h3>
             
-            <div class="review-method-toggle">
+            <!-- Method and color mode hidden: defaults to color key + replace all -->
+            <div class="review-method-toggle" style="display:none">
               <label class="radio-label">
                 <input type="radio" name="gen-review-bg-method" value="ai">
-                <span>🤖 AI-Powered</span>
+                <span>AI-Powered</span>
               </label>
               <label class="radio-label">
                 <input type="radio" name="gen-review-bg-method" value="color" checked>
-                <span>🎨 Color Key</span>
+                <span>Color Key</span>
               </label>
             </div>
-            
+
             <div class="review-color-options">
-              <div class="review-color-mode">
+              <div class="review-color-mode" style="display:none">
                 <label class="radio-label small">
-                  <input type="radio" name="gen-review-color-mode" value="flood" checked>
+                  <input type="radio" name="gen-review-color-mode" value="flood">
                   <span>Flood Fill</span>
                 </label>
                 <label class="radio-label small">
-                  <input type="radio" name="gen-review-color-mode" value="replace">
+                  <input type="radio" name="gen-review-color-mode" value="replace" checked>
                   <span>Replace All</span>
                 </label>
               </div>
@@ -1044,7 +1060,7 @@
           </a>
         </div>
         
-        <div class="home-recent">
+        <div class="home-recent" style="display:none;">
           <h3>Recent Projects</h3>
           <div id="home-recent-list" class="home-recent-list">
             <p class="loading-text">Loading...</p>

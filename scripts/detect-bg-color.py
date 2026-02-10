@@ -49,9 +49,9 @@ def detect_bg_color(image_path):
         # Group similar colors (quantize to reduce noise)
         color_counts = {}
         for p in non_black:
-            r = round(p[0] / 8) * 8
-            g = round(p[1] / 8) * 8
-            b = round(p[2] / 8) * 8
+            r = min(round(p[0] / 8) * 8, 255)
+            g = min(round(p[1] / 8) * 8, 255)
+            b = min(round(p[2] / 8) * 8, 255)
             key = (r, g, b)
             color_counts[key] = color_counts.get(key, 0) + 1
         
