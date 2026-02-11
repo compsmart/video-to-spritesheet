@@ -42,16 +42,26 @@ const STATE_EXPIRY_MS = 3600000; // 1 hour
 
 // ========== User ID Management ==========
 function getUserId() {
+  // Prefer fingerprint-based guest_id from AuthManager
+  if (window.authManager && authManager.getGuestId()) {
+    return 'guest_' + authManager.getGuestId();
+  }
   let userId = localStorage.getItem(USER_ID_KEY);
-  
+
   if (!userId) {
     // Generate a unique user ID
     userId = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
     localStorage.setItem(USER_ID_KEY, userId);
-    console.log('🆔 Generated new user ID:', userId);
   }
-  
+
   return userId;
+}
+
+/**
+ * Get guest_id for API requests (to send with fetch calls).
+ */
+function getGuestId() {
+  return (window.authManager && authManager.getGuestId()) || null;
 }
 
 // Initialize user ID
@@ -1208,7 +1218,10 @@ async function startGeneration() {
     
     // Add user ID for project access control
     formData.append('userId', state.userId);
-    
+    // Add guest_id for server-side guest tracking
+    const gid = getGuestId();
+    if (gid) formData.append('guest_id', gid);
+
     const response = await fetch('api/animate', {
       method: 'POST',
       body: formData
